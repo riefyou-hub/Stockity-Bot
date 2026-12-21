@@ -41,7 +41,7 @@ jobs:
             VERSION="0.10.${GITHUB_RUN_NUMBER}"
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "code=$((10 + GITHUB_RUN_NUMBER))" >> "$GITHUB_OUTPUT"
+          echo "code=$((560 + GITHUB_RUN_NUMBER))" >> "$GITHUB_OUTPUT"
       - name: Run deterministic unit tests
         env:
           APP_VERSION: ${{ steps.version.outputs.version }}
