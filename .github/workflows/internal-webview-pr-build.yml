@@ -1,0 +1,190 @@
+name: Internal WebView PR Test APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ fix/v0464-from-v01460-timer-only, restore/v0498-as-v0505, feature/v0506-independent-mode-statistics, feature/v0507-active-factor-statistics, feature/v0508-clean-dashboard-header, feature/v0509-performance-navigation, feature/v0510-panel-labels-strategi, feature/v0511-internal-browser-swipe-back, feature/v0514-external-factors-from-v0511, fix/internal-entry-close-winloss-v0524, feature/internal-favorite-strategies-v0525, feature/internal-manual-outcome-v0526, fix/internal-outcome-buttons-v0527, fix/internal-autoscan-unclassified-v0528, fix/internal-dialog-button-ripple-v0529, feature/internal-signal-summary-layout-v0530, feature/internal-factor-dropdown-v0531, fix/internal-factor-dropdown-v0532, fix/internal-factor-dialog-window-v0533, fix/external-dialog-match-internal-v0534, fix/external-factor-dialog-match-internal-v0535, fix/external-manual-winloss-only-v0536, fix/external-csv-audit-v0537, fix/internal-csv-audit-v0538, fix/internal-market-reader-v0539, fix/internal-market-reader-v0540, fix/internal-market-reader-v0541, fix/internal-market-diagnostics-dialog-v0542, feature/automatic-calculator-v0556, fix/automatic-calculator-v0557, fix/automatic-calculator-v0558, feature/riefyou-identity-v0559, fix/internal-browser-keep-screen-on-v0560 ]
+  pull_request:
+    branches: [ main ]
+    paths:
+      - "app/**"
+      - "*.gradle.kts"
+      - "gradle.properties"
+      - ".github/workflows/internal-webview-pr-build.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  android-release:
+    runs-on: ubuntu-latest
+    env:
+      HAS_SIGNING_KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+      APP_VERSION: "0.1.560"
+      APP_VERSION_CODE: "560"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Require release signing key
+        if: env.HAS_SIGNING_KEY != 'true'
+        run: |
+          echo "::error::Release keystore is not configured; refusing unsigned/debug APK."
+          exit 1
+      - name: Decode release signing key
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release-key.jks"
+          test -s "$RUNNER_TEMP/release-key.jks"
+      - name: Verify external signal dialog matches internal layout contract
+        env:
+          BASE_SHA: ae8da149842722fee416be94dc5e4a7e7f7d6311
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF_NAME" == "fix/internal-csv-audit-v0538" || "${GITHUB_HEAD_REF:-}" == "fix/internal-csv-audit-v0538" || "$GITHUB_REF_NAME" == "fix/internal-market-reader-v0540" || "${GITHUB_HEAD_REF:-}" == "fix/internal-market-reader-v0540" || "$GITHUB_REF_NAME" == "fix/internal-market-reader-v0541" || "${GITHUB_HEAD_REF:-}" == "fix/internal-market-reader-v0541" || "$GITHUB_REF_NAME" == "fix/internal-market-diagnostics-dialog-v0542" || "${GITHUB_HEAD_REF:-}" == "fix/internal-market-diagnostics-dialog-v0542" || "$GITHUB_REF_NAME" == "feature/automatic-calculator-v0556" || "${GITHUB_HEAD_REF:-}" == "feature/automatic-calculator-v0556" || "$GITHUB_REF_NAME" == "fix/automatic-calculator-v0557" || "${GITHUB_HEAD_REF:-}" == "fix/automatic-calculator-v0557" || "$GITHUB_REF_NAME" == "fix/automatic-calculator-v0558" || "${GITHUB_HEAD_REF:-}" == "fix/automatic-calculator-v0558" || "$GITHUB_REF_NAME" == "feature/riefyou-identity-v0559" || "${GITHUB_HEAD_REF:-}" == "feature/riefyou-identity-v0559" || "$GITHUB_REF_NAME" == "fix/internal-browser-keep-screen-on-v0560" || "${GITHUB_HEAD_REF:-}" == "fix/internal-browser-keep-screen-on-v0560" ]]; then
+            git diff --exit-code 8f06c02c7e9b9823562caffc2a38a10a4f8f9c6d HEAD -- app/src/main/java/com/trades84/botstockity/OverlayService.kt
+          else
+            git diff --exit-code "$BASE_SHA" HEAD -- app/src/main/java/com/trades84/botstockity/InternalOverlayService.kt
+          fi
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          paths = {
+              "internal": Path("app/src/main/java/com/trades84/botstockity/InternalOverlayService.kt"),
+              "external": Path("app/src/main/java/com/trades84/botstockity/OverlayService.kt"),
+          }
+          expected = [
+              'heading("STATUS HASIL SCAN")',
+              'heading("STATUS EXP")',
+              'heading("PENGATURAN SELISIH SKOR")',
+              'heading("BATAS MINIMUM WAKTU BELI")',
+              'heading("AUTO SCAN")',
+              'text = "STATISTIK SINYAL"',
+          ]
+          required = [
+              'TOTAL SINYAL', 'TOTAL WIN', 'TOTAL LOSS', 'TOTAL BATAL',
+              'BELUM TERKLASIFIKASI', 'KONFIRMASI EXPIRY SELESAI',
+              'WIN', 'LOSS', 'BATAL', 'Sinyal dan hasil',
+              'Color.rgb(22, 36, 54)', 'Color.rgb(47, 70, 94)',
+              'Color.rgb(8, 126, 151)', 'widthPixels * 0.92f',
+          ]
+          dialogs = {}
+          for mode, path in paths.items():
+              source = path.read_text()
+              match = re.search(r'    private fun showSignalDialog\(\) \{.*?(?=\n    private fun |\Z)', source, re.S)
+              assert match, f"{mode}: showSignalDialog() missing"
+              dialogs[mode] = match.group(0)
+              pos = -1
+              for token in expected:
+                  next_pos = dialogs[mode].find(token, pos + 1)
+                  assert next_pos > pos, f"{mode}: missing/out-of-order block {token}"
+                  pos = next_pos
+          for token in required:
+              assert token in dialogs["internal"], f"internal baseline missing {token}"
+              assert token in dialogs["external"], f"external dialog missing {token}"
+          assert 'getSharedPreferences("stockity_signal_stats"' in dialogs["external"]
+          assert 'getSharedPreferences("external_panel_buy_time_settings"' in dialogs["external"]
+          assert 'getSharedPreferences("auto_scan_settings"' in dialogs["external"]
+          print("PASS: external dialog contains the internal block order, style tokens, action controls and external-only data sources.")
+          assert 'recordSignalOutcome(outcome, "otomatis"' not in dialogs["external"], "external automatic outcome recording must remain disabled"
+          assert 'recordSignalOutcome(outcome, "manual_button")' in dialogs["external"], "external manual outcome buttons missing"
+          print("PASS: dialog actions and mode-specific source separation are preserved.")
+          factor_methods = {
+              "internal": "private fun showFactorSelectionDialog()",
+              "external": "private fun showExternalFactorSelectionDialog()",
+          }
+          factor_dialogs = {}
+          for mode, method_name in factor_methods.items():
+              start = (Path("app/src/main/java/com/trades84/botstockity/InternalOverlayService.kt")
+                       if mode == "internal" else
+                       Path("app/src/main/java/com/trades84/botstockity/OverlayService.kt"))
+              source = start.read_text()
+              begin = source.find(method_name)
+              assert begin >= 0, f"{mode}: factor selection dialog missing"
+              end = source.find("\\n    private fun ", begin + len(method_name))
+              factor_dialogs[mode] = source[begin:end if end >= 0 else len(source)]
+          factor_tokens = [
+              'PILIH FAKTOR STRATEGI', 'Pilih 4–6 faktor dari 10 faktor untuk analisis sinyal.',
+              'STRATEGI FAVORIT', 'Pilih strategi tersimpan', 'BARU', 'UBAH', 'HAPUS',
+              'PILIH FAKTOR (10)', 'Terpilih:', 'Pilih faktor strategi',
+              'Faktor terpilih:', 'BATAL', 'SIMPAN'
+          ]
+          for token in factor_tokens:
+              assert token in factor_dialogs["internal"], f"internal factor dialog baseline missing {token}"
+              assert token in factor_dialogs["external"], f"external factor dialog missing {token}"
+          assert 'selectedExternalFactorNames()' in factor_dialogs["external"]
+          assert 'saveSelectedExternalFactorNames(' in factor_dialogs["external"]
+          print("PASS: external factor dialog matches internal structure while retaining external factor storage.")
+          PY
+      - name: Run unit tests
+        run: gradle testDebugUnitTest
+      - name: Build signed release APK
+        env:
+          STORE_FILE: ${{ runner.temp }}/release-key.jks
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          gradle assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk Bot-Stockity-${{ env.APP_VERSION }}-test.apk
+      - name: Verify APK versionName and versionCode
+        run: |
+          set -euo pipefail
+          APK="Bot-Stockity-${{ env.APP_VERSION }}-test.apk"
+          APKANALYZER="$(find "$ANDROID_HOME" -type f -name apkanalyzer | head -n 1)"
+          test -n "$APKANALYZER"
+          ACTUAL_NAME="$("$APKANALYZER" manifest version-name "$APK")"
+          ACTUAL_CODE="$("$APKANALYZER" manifest version-code "$APK")"
+          echo "APK_VERSION_NAME=$ACTUAL_NAME"
+          echo "APK_VERSION_CODE=$ACTUAL_CODE"
+          test "$ACTUAL_NAME" = "$APP_VERSION"
+          test "$ACTUAL_CODE" = "$APP_VERSION_CODE"
+      - name: Verify size, package inventory, signature and baseline certificate
+        run: |
+          set -euo pipefail
+          APK="Bot-Stockity-${{ env.APP_VERSION }}-test.apk"
+          BASELINE="Bot-Stockity-0.1.460-baseline.apk"
+          BASELINE_BYTES=45831819
+          MIN_BYTES=$((BASELINE_BYTES * 80 / 100))
+          MAX_BYTES=$((BASELINE_BYTES * 120 / 100))
+          ACTUAL_BYTES="$(stat -c%s "$APK")"
+          echo "APK_SIZE_BYTES=$ACTUAL_BYTES"
+          echo "APK_SIZE_MB=$(awk "BEGIN {printf \"%.2f\", $ACTUAL_BYTES/1000000}")"
+          if [ "$ACTUAL_BYTES" -lt "$MIN_BYTES" ] || [ "$ACTUAL_BYTES" -gt "$MAX_BYTES" ]; then
+            echo "::error::APK size outside ±20% baseline range ($MIN_BYTES..$MAX_BYTES bytes)."
+            exit 1
+          fi
+          unzip -l "$APK" > current-inventory.txt
+          grep -Eq '[[:space:]]lib/' current-inventory.txt
+          grep -Eq '[[:space:]]assets/' current-inventory.txt
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
+          test -n "$APKSIGNER"
+          "$APKSIGNER" verify --verbose "$APK"
+          "$APKSIGNER" verify --print-certs "$APK" 2>&1 | tee current-cert.txt
+          CURRENT_FP="$(grep -i 'certificate SHA-256 digest' current-cert.txt | head -n1 | awk -F'digest: ' '{print $NF}' | tr -d '[:space:]')"
+          EXPECTED_FP="fc6f96ef867738c70f4d17b9f084c7f9e1ad7ea930f336b4c520434896789490"
+          test -n "$CURRENT_FP"
+          echo "CURRENT_CERT_SHA256=$CURRENT_FP"
+          echo "EXPECTED_BASELINE_CERT_SHA256=$EXPECTED_FP"
+          if [ "$CURRENT_FP" != "$EXPECTED_FP" ]; then
+            echo "::error::Signing certificate differs from the verified v0.1.555 baseline certificate."
+            exit 1
+          fi
+      - name: Upload signed test APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Bot-Stockity-${{ env.APP_VERSION }}-test-apk
+          path: Bot-Stockity-${{ env.APP_VERSION }}-test.apk
+          if-no-files-found: error
+          retention-days: 14
