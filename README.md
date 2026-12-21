@@ -1,4 +1,7 @@
-# Bot Stockity
+# Stockity Bot
+
+**Made by RiefYou**  
+Versi awal proyek baru: **v0.10** (`versionCode: 10`).
 
 Aplikasi Android berbasis Kotlin untuk panel mengambang, pembacaan nama market/payout melalui Android AccessibilityService, dan tangkapan layar yang diminta secara manual.
 
@@ -42,7 +45,7 @@ Repository Actions menggunakan secrets penandatanganan yang sudah dikonfigurasi.
 
 ## Rilis versi baru
 
-Buat GitHub Release dengan tag versi, misalnya `v0.1.1`, dengan target branch `main`. Workflow Android akan membangun APK bertanda tangan dan melampirkannya ke release. Aplikasi memeriksa release terbaru saat dibuka.
+Buat GitHub Release dengan tag versi, misalnya `v0.11`, dengan target branch `main`. Workflow Android akan membangun APK bertanda tangan dan melampirkannya ke release. Aplikasi memeriksa release terbaru saat dibuka.
 
 Workflow: `.github/workflows/android.yml`.
 

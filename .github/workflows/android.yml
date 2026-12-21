@@ -38,10 +38,10 @@ jobs:
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             VERSION="${GITHUB_REF_NAME#v}"
           else
-            VERSION="0.1.${GITHUB_RUN_NUMBER}"
+            VERSION="0.10.${GITHUB_RUN_NUMBER}"
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "code=$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
+          echo "code=$((10 + GITHUB_RUN_NUMBER))" >> "$GITHUB_OUTPUT"
       - name: Run deterministic unit tests
         env:
           APP_VERSION: ${{ steps.version.outputs.version }}
