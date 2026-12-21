@@ -8,7 +8,7 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.trades84.botstockity"
+        applicationId = "com.riefyou.stockitybot"
         minSdk = 26
         targetSdk = 33
         versionCode = (System.getenv("APP_VERSION_CODE") ?: "561").toInt()
