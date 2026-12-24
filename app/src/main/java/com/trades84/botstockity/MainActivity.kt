@@ -345,6 +345,9 @@ class MainActivity : Activity() {
                     Uri.parse("package:" + packageName)))
             }
         })
+        panelSection.addView(actionButton("PANEL VPS") {
+            startActivity(Intent(this@MainActivity, VpsSignalActivity::class.java))
+        })
         panelSection.addView(actionButton("PANEL INTERNAL") {
             if (Settings.canDrawOverlays(this@MainActivity)) {
                 // Masuk ke tab Stockity Browser internal terlebih dahulu.
