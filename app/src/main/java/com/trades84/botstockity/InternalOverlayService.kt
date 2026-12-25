@@ -1270,9 +1270,17 @@ class InternalOverlayService : Service() {
                 .putBoolean("mini_panel_default_inset_migrated_v292", true)
                 .apply()
         }
-        // Reserve the Stockity wallet shortcut zone (~100dp) plus a 4dp safety margin.
-        val compactWidth = (resources.displayMetrics.widthPixels - dp(104)).coerceAtLeast(dp(120))
-        val compactX = prefs.getInt("x", dp(7)).coerceIn(0, (resources.displayMetrics.widthPixels - compactWidth).coerceAtLeast(0))
+        // Extend the mini panel across the top row so it also covers the Deposit button.
+        // Keep a slim, symmetric screen inset; the old 104dp wallet/deposit reserve is removed.
+        if (!prefs.getBoolean("mini_panel_cover_deposit_migrated_v300", false)) {
+            prefs.edit()
+                .putInt("x", dp(7))
+                .putBoolean("mini_panel_cover_deposit_migrated_v300", true)
+                .apply()
+        }
+        val screenWidth = resources.displayMetrics.widthPixels
+        val compactX = prefs.getInt("x", dp(7)).coerceIn(0, dp(7))
+        val compactWidth = (screenWidth - compactX - dp(7)).coerceAtLeast(dp(120))
         val params = WindowManager.LayoutParams(
             if (expanded) WindowManager.LayoutParams.MATCH_PARENT else compactWidth,
             if (expanded) WindowManager.LayoutParams.MATCH_PARENT else dp(60),
