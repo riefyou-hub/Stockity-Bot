@@ -90,7 +90,51 @@ class EngineAnalysisActivity : Activity() {
         }
         val scroll = ScrollView(this).apply { addView(resultView) }
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(14) })
-        setContentView(root)
+        val bottomNav = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(5), dp(4), dp(5), dp(5))
+            setBackgroundColor(Color.rgb(13, 23, 39))
+            elevation = dp(10).toFloat()
+        }
+        val navLabels = listOf("BERANDA", "STOCKITY", "STRATEGI", "ENGINE", "RIWAYAT", "PENGATURAN")
+        navLabels.forEachIndexed { index, title ->
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(dp(2), dp(7), dp(2), dp(7))
+                layoutParams = LinearLayout.LayoutParams(0, dp(62), 1f).apply {
+                    setMargins(dp(1), 0, dp(1), 0)
+                }
+                val label = TextView(this@EngineAnalysisActivity).apply {
+                    text = title
+                    textSize = 8.5f
+                    gravity = Gravity.CENTER
+                    setTextColor(if (index == 3) Color.rgb(35,205,220) else 0xff9aaabd.toInt())
+                }
+                addView(label)
+                setBackground(android.graphics.drawable.GradientDrawable().apply {
+                    setColor(if (index == 3) Color.rgb(22,48,68) else Color.TRANSPARENT)
+                    cornerRadius = dp(10).toFloat()
+                })
+                setOnClickListener {
+                    if (index == 3) return@setOnClickListener
+                    val target = Intent(this@EngineAnalysisActivity, MainActivity::class.java)
+                        .putExtra("open_page_after_engine", index)
+                        .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                    startActivity(target)
+                    finish()
+                }
+            }
+            bottomNav.addView(item)
+        }
+        val screen = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.rgb(10,17,29))
+            addView(root, LinearLayout.LayoutParams(-1, 0, 1f))
+            addView(bottomNav, LinearLayout.LayoutParams(-1, dp(70)))
+        }
+        setContentView(screen)
     }
 
     override fun onStart() {
