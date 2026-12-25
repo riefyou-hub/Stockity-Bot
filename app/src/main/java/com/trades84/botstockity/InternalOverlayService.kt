@@ -1352,11 +1352,28 @@ class InternalOverlayService : Service() {
                 if (scanInProgress) return@setOnClickListener
                 val action = scanButtonView
                 if (action == null) {
-                    android.widget.Toast.makeText(
-                        this@InternalOverlayService,
-                        "Panel Internal sedang menyiapkan tombol scan. Coba lagi sebentar.",
-                        android.widget.Toast.LENGTH_SHORT
-                    ).show()
+                    // On a fresh mini-panel launch the full-screen SCAN view has not
+                    // been constructed yet. Build its existing click pipeline once,
+                    // then return to mini mode before invoking it. The capture still
+                    // targets the Activity/WebView window, not this overlay panel.
+                    val returnToMini = !expanded
+                    expanded = true
+                    render()
+                    if (returnToMini) {
+                        expanded = false
+                        render()
+                    }
+                    val preparedAction = scanButtonView
+                    if (preparedAction == null) {
+                        Log.e("InternalManualScan", "Gagal menyiapkan pipeline SCAN Internal")
+                        android.widget.Toast.makeText(
+                            this@InternalOverlayService,
+                            "Pemicu scan Internal belum siap. Coba lagi.",
+                            android.widget.Toast.LENGTH_SHORT
+                        ).show()
+                    } else {
+                        preparedAction.performClick()
+                    }
                 } else {
                     action.performClick()
                 }
