@@ -553,7 +553,7 @@ class MainActivity : Activity() {
                     setPadding(0, dp(4), 0, 0)
                     setTextColor(Color.rgb(154, 170, 189))
                 })
-                setOnClickListener { showPage(index) }
+                setOnClickListener { showPage(index); if (index == 3) startActivity(Intent(this@MainActivity, EngineAnalysisActivity::class.java)) }
                 isClickable = true
                 isFocusable = true
             }
@@ -724,7 +724,7 @@ class MainActivity : Activity() {
         updateInternalPanelHostVisibility(false)
         window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         InternalWebViewCapture.detach(this)
-        EngineWebViewCapture.detach(this)
+        if (currentPage != 3) EngineWebViewCapture.detach(this)
         saveStockityWebViewState()
         super.onPause()
     }
