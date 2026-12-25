@@ -488,9 +488,9 @@ class InternalOverlayService : Service() {
 
     private fun setHostVisible(visible: Boolean) {
         hostVisible = visible
-        val currentPanel = panel ?: return
+        val currentPanel = panel
         if (!visible) {
-            if (panelAttached) {
+            if (currentPanel != null && panelAttached) {
                 try {
                     // Remove the actual overlay window now; GONE can still leave it
                     // composited over Home/Recents during the transition.
@@ -501,9 +501,11 @@ class InternalOverlayService : Service() {
                     panelAttached = false
                 }
             }
+            // The floating shortcut follows the same visibility lifecycle as INTERNAL.
+            ensureManualScanBubble()
             return
         }
-        if (!panelAttached && Settings.canDrawOverlays(this)) {
+        if (currentPanel != null && !panelAttached && Settings.canDrawOverlays(this)) {
             val params = panelLayoutParams ?: (currentPanel.layoutParams as? WindowManager.LayoutParams)
             if (params != null) {
                 try {
@@ -515,6 +517,7 @@ class InternalOverlayService : Service() {
                 }
             }
         }
+        ensureManualScanBubble()
     }
 
     override fun onCreate() {
