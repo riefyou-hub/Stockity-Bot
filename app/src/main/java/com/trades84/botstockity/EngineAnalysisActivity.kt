@@ -31,15 +31,25 @@ class EngineAnalysisActivity : Activity() {
     private lateinit var scanButton: Button
     private var market = "--"
     private var payout = "--"
+    private var readerStatus = "Menunggu pembacaan market dari Browser Stockity..."
     private var busy = false
     private val prefs by lazy { getSharedPreferences("engine_analysis_state", MODE_PRIVATE) }
 
     private val marketReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action != InternalMarketActions.ACTION_MARKET) return
-            market = intent.getStringExtra("market") ?: market
-            payout = intent.getStringExtra("payout") ?: payout
-            marketView.text = "$market  •  PAYOUT $payout"
+            when (intent?.action) {
+                InternalMarketActions.ACTION_MARKET -> {
+                    market = intent.getStringExtra("market") ?: market
+                    payout = intent.getStringExtra("payout") ?: payout
+                    marketView.text = "$market  •  PAYOUT $payout"
+                    readerStatus = "Market terbaca melalui " + (intent.getStringExtra("reader_source") ?: "reader")
+                    status.text = readerStatus
+                }
+                InternalMarketActions.ACTION_STATUS -> {
+                    readerStatus = intent.getStringExtra("status") ?: readerStatus
+                    if (market == "--" || payout == "--") status.text = readerStatus
+                }
+            }
         }
     }
 
@@ -55,10 +65,15 @@ class EngineAnalysisActivity : Activity() {
         }
         root.addView(text("ENGINE ANALISIS", 23, Color.rgb(35,205,220), true))
         root.addView(text("Pemindaian mandiri • Browser Stockity yang sama", 12, 0xff9baabe.toInt()))
+        val marketPrefs = getSharedPreferences("engine_market_state", MODE_PRIVATE)
+        market = marketPrefs.getString("market", "--") ?: "--"
+        payout = marketPrefs.getString("payout", "--") ?: "--"
+        val lastReadAt = marketPrefs.getLong("read_at", 0L)
+        if (lastReadAt > 0L && System.currentTimeMillis() - lastReadAt < 15000L) readerStatus = "Market tersimpan dari pembacaan terbaru"
         marketView = text("$market  •  PAYOUT $payout", 14, Color.WHITE, true)
         marketView.setPadding(0, dp(18), 0, dp(12))
         root.addView(marketView)
-        status = text("Siap. Buka tab ini saat chart Stockity tampil.", 12, 0xff9baabe.toInt())
+        status = text(readerStatus, 12, 0xff9baabe.toInt())
         root.addView(status)
         scanButton = Button(this).apply {
             text = "SCAN ENGINE SEKARANG"
@@ -80,7 +95,14 @@ class EngineAnalysisActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
-        val filter = IntentFilter(InternalMarketActions.ACTION_MARKET)
+        val saved = getSharedPreferences("engine_market_state", MODE_PRIVATE)
+        market = saved.getString("market", market) ?: market
+        payout = saved.getString("payout", payout) ?: payout
+        marketView.text = "$market  •  PAYOUT $payout"
+        val filter = IntentFilter().apply {
+            addAction(InternalMarketActions.ACTION_MARKET)
+            addAction(InternalMarketActions.ACTION_STATUS)
+        }
         if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(marketReceiver, filter, RECEIVER_NOT_EXPORTED)
         else { @Suppress("DEPRECATION") registerReceiver(marketReceiver, filter) }
     }
