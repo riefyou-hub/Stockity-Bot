@@ -97,6 +97,8 @@ class InternalOverlayService : Service() {
     private var scanButtonView: View? = null
     private var manualScanBubble: TextView? = null
     private var manualScanBubbleParams: WindowManager.LayoutParams? = null
+    private var manualScanRingAnimator: android.animation.ValueAnimator? = null
+    private var manualScanRingSweep = 0f
     private var scanButtonPulseAnimator: android.animation.ObjectAnimator? = null
     private var lastAutoScanAttemptAt = 0L
     private var signalToneGenerator: ToneGenerator? = null
@@ -859,7 +861,7 @@ class InternalOverlayService : Service() {
                         else -> "terbaca dari node aksesibilitas sumbu kanan: $lastScanPriceText"
                     }
                     stopScanButtonPulse()
-                    isEnabled = false; scanInProgress = true; label.text = "MEMINDAI..."; progress.visibility = View.VISIBLE
+                    isEnabled = false; scanInProgress = true; startManualScanRing(); label.text = "MEMINDAI..."; progress.visibility = View.VISIBLE
                     val target = panel
                     if (target == null) {
                         captureResultText = "GAGAL: panel internal tidak tersedia"; captureBitmap = null
@@ -1310,7 +1312,23 @@ class InternalOverlayService : Service() {
         if (manualScanBubble?.isAttachedToWindow == true) return
 
         val size = dp(56)
-        val bubble = TextView(this).apply {
+        val bubble = object : TextView(this) {
+            private val ringPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                style = android.graphics.Paint.Style.STROKE
+                strokeWidth = dp(3).toFloat()
+                strokeCap = android.graphics.Paint.Cap.ROUND
+                color = Color.rgb(65, 255, 132)
+                setShadowLayer(dp(5).toFloat(), 0f, 0f, Color.rgb(0, 255, 100))
+            }
+            override fun onDraw(canvas: android.graphics.Canvas) {
+                super.onDraw(canvas)
+                if (scanInProgress) {
+                    val inset = dp(3).toFloat()
+                    val bounds = android.graphics.RectF(inset, inset, width - inset, height - inset)
+                    canvas.drawArc(bounds, manualScanRingSweep, 292f, false, ringPaint)
+                }
+            }
+        }.apply {
             text = "◎"
             textSize = 29f
             gravity = Gravity.CENTER
@@ -1320,10 +1338,10 @@ class InternalOverlayService : Service() {
             contentDescription = "SCAN MANUAL INTERNAL"
             val shape = GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.rgb(0, 190, 211), Color.rgb(0, 112, 157))
+                intArrayOf(Color.rgb(0, 35, 43), Color.rgb(0, 65, 54))
             ).apply {
                 shape = GradientDrawable.OVAL
-                setStroke(dp(2), Color.rgb(93, 231, 241))
+                setStroke(dp(1), Color.rgb(0, 150, 105))
             }
             background = RippleDrawable(
                 ColorStateList.valueOf(Color.argb(85, 255, 255, 255)),
@@ -1331,6 +1349,7 @@ class InternalOverlayService : Service() {
                 null
             )
             setOnClickListener {
+                if (scanInProgress) return@setOnClickListener
                 val action = scanButtonView
                 if (action == null) {
                     android.widget.Toast.makeText(
@@ -1407,6 +1426,29 @@ class InternalOverlayService : Service() {
         } catch (error: Exception) {
             Log.w("InternalManualScan", "Gagal memasang tombol scan mengambang", error)
         }
+    }
+
+    private fun startManualScanRing() {
+        manualScanRingAnimator?.cancel()
+        manualScanRingAnimator = android.animation.ValueAnimator.ofFloat(0f, 360f).apply {
+            duration = 1250L
+            repeatCount = android.animation.ValueAnimator.INFINITE
+            interpolator = android.view.animation.LinearInterpolator()
+            addUpdateListener { animator ->
+                manualScanRingSweep = animator.animatedValue as Float
+                manualScanBubble?.invalidate()
+            }
+            start()
+        }
+        manualScanBubble?.contentDescription = "SCAN MANUAL INTERNAL sedang memindai"
+    }
+
+    private fun stopManualScanRing() {
+        manualScanRingAnimator?.cancel()
+        manualScanRingAnimator = null
+        manualScanRingSweep = 0f
+        manualScanBubble?.contentDescription = "SCAN MANUAL INTERNAL"
+        manualScanBubble?.invalidate()
     }
 
     private fun alignMiniPanelToChartLine() {
@@ -2134,6 +2176,7 @@ class InternalOverlayService : Service() {
         label.text = "SCAN SEKARANG"
         button.isEnabled = true
         scanInProgress = false
+        stopManualScanRing()
         startScanButtonPulse(button)
     }
 
@@ -4842,6 +4885,8 @@ class InternalOverlayService : Service() {
         }
         panel = null
         manualScanBubble?.let { bubble -> try { wm.removeViewImmediate(bubble) } catch (_: Exception) {} }
+        manualScanRingAnimator?.cancel()
+        manualScanRingAnimator = null
         manualScanBubble = null
         manualScanBubbleParams = null
         panelLayoutParams = null
