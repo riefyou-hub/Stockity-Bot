@@ -369,7 +369,7 @@ class InternalOverlayService : Service() {
     private var lastTimerReadableAtScan = false
     private var lastBuyTimerArgument = "tidak terbaca"
     private var lastExpiryTimerArgument = "tidak terbaca"
-    private lateinit var handler: Handler
+    private val handler: Handler by lazy(LazyThreadSafetyMode.NONE) { Handler(mainLooper) }
     private var lastRenderedCountdown = ""
     // Countdown UI dipisahkan dari pekerjaan timer/Auto Scan agar refresh berat
     // tidak menggeser pembaruan angka di panel mini.
@@ -526,7 +526,6 @@ class InternalOverlayService : Service() {
         super.onCreate()
         activeInstance = this
         isRunning = true
-        handler = Handler(mainLooper)
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
         loadCumulativeStats()
         restorePendingSignal()
