@@ -166,7 +166,7 @@ class MainActivity : Activity() {
     private val stockityWebViewReader by lazy { StockityWebViewReader(this) }
     private val stockityReadLoop = object : Runnable {
         override fun run() {
-            if (currentPage != 1) return
+            if (currentPage != 1 && currentPage != 3) return
             stockityWebView?.let { stockityWebViewReader.read(it) }
             stockityReaderHandler.postDelayed(this, 1000L)
         }
@@ -495,19 +495,20 @@ class MainActivity : Activity() {
         fun showPage(index: Int) {
             currentPage = index
             val inStockity = index == 1
+            val inSharedBrowser = index == 1 || index == 3
             updateInternalPanelHostVisibility(inStockity)
-            if (inStockity) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            if (inSharedBrowser) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            scroll.visibility = if (inStockity) View.GONE else View.VISIBLE
-            browserHost.visibility = if (inStockity) View.VISIBLE else View.GONE
-            if (inStockity) {
+            scroll.visibility = if (inSharedBrowser) View.GONE else View.VISIBLE
+            browserHost.visibility = if (inSharedBrowser) View.VISIBLE else View.GONE
+            if (inSharedBrowser) {
                 ensureStockityLoaded()
                 stockityReaderHandler.removeCallbacks(stockityReadLoop)
                 stockityReaderHandler.post(stockityReadLoop)
             } else {
                 stockityReaderHandler.removeCallbacks(stockityReadLoop)
             }
-            if (!inStockity) {
+            if (!inSharedBrowser) {
                 body.removeAllViews()
                 pages[index].forEach { body.addView(it) }
             }
@@ -526,9 +527,9 @@ class MainActivity : Activity() {
                 )
             }
             val contentParams = contentContainer.layoutParams as FrameLayout.LayoutParams
-            contentParams.bottomMargin = if (inStockity) 0 else dp(70)
+            contentParams.bottomMargin = if (inSharedBrowser) 0 else dp(70)
             contentContainer.layoutParams = contentParams
-            if (!inStockity) scroll.scrollTo(0, 0)
+            if (!inSharedBrowser) scroll.scrollTo(0, 0)
         }
         navIcons = navLabels.indices.map { index ->
             DashboardNavIcon(this, index).apply {
@@ -635,7 +636,7 @@ class MainActivity : Activity() {
             override fun onPageFinished(view: WebView, url: String) {
                 super.onPageFinished(view, url)
                 getSharedPreferences("stockity_browser", MODE_PRIVATE).edit().putString("last_url", url).apply()
-                if (currentPage == 1) {
+                if (currentPage == 1 || currentPage == 3) {
                     stockityReaderHandler.removeCallbacks(stockityReadLoop)
                     stockityReaderHandler.post(stockityReadLoop)
                 }
@@ -709,7 +710,7 @@ class MainActivity : Activity() {
             InternalWebViewCapture.attach(this, webView, bottomNavigation)
         }
         updateInternalPanelHostVisibility(currentPage == 1)
-        if (currentPage == 1) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if (currentPage == 1 || currentPage == 3) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
