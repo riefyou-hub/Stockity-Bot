@@ -369,7 +369,8 @@ class InternalOverlayService : Service() {
     private var lastTimerReadableAtScan = false
     private var lastBuyTimerArgument = "tidak terbaca"
     private var lastExpiryTimerArgument = "tidak terbaca"
-    private val handler: Handler by lazy(LazyThreadSafetyMode.NONE) { Handler(mainLooper) }
+    // Eager main-thread Handler: scan timeout callbacks must never depend on lazy init.
+    private val handler: Handler = Handler(Looper.getMainLooper())
     private var lastRenderedCountdown = ""
     // Countdown UI dipisahkan dari pekerjaan timer/Auto Scan agar refresh berat
     // tidak menggeser pembaruan angka di panel mini.
