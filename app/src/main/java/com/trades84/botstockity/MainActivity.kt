@@ -160,6 +160,14 @@ class MainActivity : Activity() {
     private var bottomNavigation: LinearLayout? = null
     private var stockityNavVisible = true
     private var currentPage = 0
+    private var navigateToPage: ((Int) -> Unit)? = null
+    private val engineNavigationReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == ACTION_ENGINE_NAVIGATE) {
+                navigateToPage?.invoke(intent.getIntExtra(EXTRA_ENGINE_PAGE, 0).coerceIn(0, 5))
+            }
+        }
+    }
     private var stockityStateRestored = false
     private var stockityFirstLoadDone = false
     private val stockityReaderHandler = Handler(Looper.getMainLooper())
@@ -530,6 +538,10 @@ class MainActivity : Activity() {
             contentContainer.layoutParams = contentParams
             if (!inSharedBrowser) scroll.scrollTo(0, 0)
         }
+        navigateToPage = { index -> showPage(index) }
+        val engineNavFilter = IntentFilter(ACTION_ENGINE_NAVIGATE)
+        if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(engineNavigationReceiver, engineNavFilter, RECEIVER_NOT_EXPORTED)
+        else { @Suppress("DEPRECATION") registerReceiver(engineNavigationReceiver, engineNavFilter) }
         navIcons = navLabels.indices.map { index ->
             DashboardNavIcon(this, index).apply {
                 layoutParams = LinearLayout.LayoutParams(dp(25), dp(25))
@@ -730,6 +742,8 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        navigateToPage = null
+        try { unregisterReceiver(engineNavigationReceiver) } catch (_: Exception) {}
         stockityReaderHandler.removeCallbacks(stockityReadLoop)
         InternalWebViewCapture.detach(this)
         stockityWebViewReader.close()
@@ -952,6 +966,8 @@ class MainActivity : Activity() {
     private fun dp(value: Int) = (value * resources.displayMetrics.density + 0.5f).toInt()
 
     companion object {
+        const val ACTION_ENGINE_NAVIGATE = "com.trades84.botstockity.ENGINE_NAVIGATE"
+        const val EXTRA_ENGINE_PAGE = "engine_navigation_page"
         private const val STOCKITY_START_URL = "https://stockity-mr.com/auth?invite_code=8a7c5dcebfbb153fe2789f292b8dccd1#SignUp"
     }
 }
