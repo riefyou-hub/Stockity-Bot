@@ -99,6 +99,7 @@ class InternalOverlayService : Service() {
     private var manualScanBubbleParams: WindowManager.LayoutParams? = null
     private var manualScanRingAnimator: android.animation.ValueAnimator? = null
     private var manualScanRingSweep = 0f
+    private var scanUiFinishWaitingForRing = false
     private var scanButtonPulseAnimator: android.animation.ObjectAnimator? = null
     private var lastAutoScanAttemptAt = 0L
     private var signalToneGenerator: ToneGenerator? = null
@@ -1326,7 +1327,7 @@ class InternalOverlayService : Service() {
                 if (scanInProgress) {
                     val inset = dp(3).toFloat()
                     val bounds = android.graphics.RectF(inset, inset, width - inset, height - inset)
-                    canvas.drawArc(bounds, manualScanRingSweep, 292f, false, ringPaint)
+                    canvas.drawArc(bounds, -90f, manualScanRingSweep.coerceIn(0f, 360f), false, ringPaint)
                 }
             }
         }.apply {
@@ -1448,14 +1449,23 @@ class InternalOverlayService : Service() {
 
     private fun startManualScanRing() {
         manualScanRingAnimator?.cancel()
+        manualScanRingSweep = 0f
+        scanUiFinishWaitingForRing = false
         manualScanRingAnimator = android.animation.ValueAnimator.ofFloat(0f, 360f).apply {
-            duration = 1250L
-            repeatCount = android.animation.ValueAnimator.INFINITE
+            duration = 1500L
+            repeatCount = 0
             interpolator = android.view.animation.LinearInterpolator()
             addUpdateListener { animator ->
+                // Sweep grows from 12 o'clock clockwise: right, bottom, left, then back to top.
                 manualScanRingSweep = animator.animatedValue as Float
                 manualScanBubble?.invalidate()
             }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    manualScanRingSweep = 360f
+                    manualScanBubble?.invalidate()
+                }
+            })
             start()
         }
         manualScanBubble?.contentDescription = "SCAN MANUAL INTERNAL sedang memindai"
@@ -2187,6 +2197,20 @@ class InternalOverlayService : Service() {
     }
 
     private fun finishScanUi(button: View, label: TextView, progress: ProgressBar, message: String) {
+        // Do not reveal the completed signal/result until the clockwise ring has closed.
+        val ringAnimator = manualScanRingAnimator
+        if (ringAnimator != null && ringAnimator.isRunning && manualScanRingSweep < 359.5f) {
+            if (!scanUiFinishWaitingForRing) {
+                scanUiFinishWaitingForRing = true
+                ringAnimator.addListener(object : android.animation.AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: android.animation.Animator) {
+                        scanUiFinishWaitingForRing = false
+                        finishScanUi(button, label, progress, message)
+                    }
+                })
+            }
+            return
+        }
         captureStatusView?.text = message
         status = message
         statusTextView?.text = message
