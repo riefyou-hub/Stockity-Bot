@@ -561,7 +561,7 @@ class MainActivity : Activity() {
         navItems.forEach { bottomNav.addView(it) }
         bottomNavigation = bottomNav
         root.addView(bottomNav, FrameLayout.LayoutParams(-1, dp(70), Gravity.BOTTOM))
-        showPage(0)
+        showPage(intent.getIntExtra("open_page_after_engine", 0).coerceIn(0, 5))
         setContentView(root)
         val splash = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
