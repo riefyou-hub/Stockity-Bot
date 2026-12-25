@@ -9,6 +9,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity android:name=".EngineAnalysisActivity" android:exported="false" />
         <activity android:name=".PerformanceAnalysisActivity" android:exported="false" />
         <activity android:name=".AutomaticCalculatorActivity" android:exported="false" />
         <activity android:name=".VpsSignalActivity" android:exported="false" />
