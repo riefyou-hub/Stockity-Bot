@@ -400,10 +400,9 @@ class MainActivity : Activity() {
             "Mesin analisis mandiri untuk memindai market dan mencari peluang BUY, SELL, atau WAIT. Halaman ini terpisah dari panel Internal dan External.",
             11, muted
         ))
-        engineIntro.addView(label(
-            "Modul pemindaian aktif akan dihubungkan ke pembaca market dan mesin analisis yang sudah ada pada tahap implementasi berikutnya.",
-            11, Color.rgb(231, 180, 86)
-        ))
+        engineIntro.addView(actionButton("BUKA ENGINE ANALISIS") {
+            startActivity(Intent(this@MainActivity, EngineAnalysisActivity::class.java))
+        })
         engineSections.add(engineIntro)
 
         val pages = listOf(homeSections, emptyList(), analysisSections, engineSections, historySections, settingsSections)
@@ -708,6 +707,7 @@ class MainActivity : Activity() {
         super.onResume()
         stockityWebView?.let { webView ->
             InternalWebViewCapture.attach(this, webView, bottomNavigation)
+            EngineWebViewCapture.attach(this, webView, bottomNavigation)
         }
         updateInternalPanelHostVisibility(currentPage == 1)
         if (currentPage == 1 || currentPage == 3) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -724,6 +724,7 @@ class MainActivity : Activity() {
         updateInternalPanelHostVisibility(false)
         window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         InternalWebViewCapture.detach(this)
+        EngineWebViewCapture.detach(this)
         saveStockityWebViewState()
         super.onPause()
     }
