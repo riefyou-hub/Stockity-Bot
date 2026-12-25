@@ -875,6 +875,7 @@ class InternalOverlayService : Service() {
                     val hiddenAt = SystemClock.elapsedRealtime()
                     var hiddenMsAtReattach = 0L
                     var capturedWebViewHeight = 0
+                    val scanHandler = Handler(android.os.Looper.getMainLooper())
                     val completed = AtomicBoolean(false)
                     val panelRestored = AtomicBoolean(true)
                     lateinit var timeout: Runnable
@@ -887,8 +888,8 @@ class InternalOverlayService : Service() {
                             bitmap?.takeUnless { it.isRecycled }?.recycle()
                             return
                         }
-                        handler.removeCallbacks(timeout)
-                        handler.removeCallbacks(processingTimeout)
+                        scanHandler.removeCallbacks(timeout)
+                        scanHandler.removeCallbacks(processingTimeout)
                         restorePanel()
                         val hiddenMs = if (useWindowCapture) 0L else if (hiddenMsAtReattach >= 0L) hiddenMsAtReattach else SystemClock.elapsedRealtime() - hiddenAt
                         var factorMs = 0L
@@ -1115,13 +1116,13 @@ class InternalOverlayService : Service() {
                     processingTimeout = Runnable {
                         finishCapture(null, "Pemrosesan bitmap internal melewati batas waktu", SystemClock.elapsedRealtime() - scanStartedAt)
                     }
-                    handler.postDelayed(timeout, 8000L)
+                    scanHandler.postDelayed(timeout, 8000L)
                     try {
                         InternalWebViewCapture.request { frame, failure ->
-                            handler.post {
+                            scanHandler.post {
                                 if (frame != null) {
                                     capturedWebViewHeight = frame.webViewHeight
-                                    handler.removeCallbacks(timeout)
+                                    scanHandler.removeCallbacks(timeout)
                                     handler.postDelayed(processingTimeout, 12000L)
                                     finishCapture(frame.bitmap, null, frame.elapsedMs)
                                 } else {
