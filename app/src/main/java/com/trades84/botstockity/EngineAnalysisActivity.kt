@@ -45,6 +45,7 @@ class EngineAnalysisActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         window.statusBarColor = Color.rgb(10, 17, 29)
         window.navigationBarColor = Color.rgb(10, 17, 29)
         val root = LinearLayout(this).apply {
@@ -114,7 +115,7 @@ class EngineAnalysisActivity : Activity() {
         try {
             val age = timer?.let { value ->
                 val parts = value.split(":")
-                (parts[0].toInt() * 60 + parts[1].toInt()).let { Math.floorMod(60 - it, 60) }
+                (parts[0].toInt() * 60 + parts[1].toInt()).let { Math.floorMod(60 - 30 - it, 60) }
             }
             val detection = CandleDetector.detect(bitmap, timer ?: "", null, null, "engine-independent", 60, age, false)
             val factorCandles = detection.candles.filterNot { it.clippedTop || it.clippedBottom }
