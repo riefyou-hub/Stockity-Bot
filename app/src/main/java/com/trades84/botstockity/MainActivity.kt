@@ -92,6 +92,13 @@ private class DashboardNavIcon(context: Context, private val iconType: Int) : Vi
                 canvas.drawLine(12f, 7.5f, 12f, 12f, iconPaint)
                 canvas.drawLine(12f, 12f, 15.5f, 14.5f, iconPaint)
             }
+            3 -> {
+                canvas.drawCircle(12f, 12f, 3f, iconPaint)
+                canvas.drawArc(4f, 4f, 20f, 20f, 210f, 250f, false, iconPaint)
+                canvas.drawLine(12f, 2.5f, 12f, 6f, iconPaint)
+                canvas.drawLine(17.5f, 7f, 20.5f, 4.5f, iconPaint)
+                canvas.drawLine(17.5f, 17f, 20.5f, 19.5f, iconPaint)
+            }
             4 -> {
                 canvas.drawCircle(12f, 12f, 3f, iconPaint)
                 canvas.drawArc(5f, 3f, 19f, 21f, 0f, 360f, false, iconPaint)
@@ -387,8 +394,20 @@ class MainActivity : Activity() {
         historySections.add(historySection)
         historySections.add(calculatorSection)
 
-        val pages = listOf(homeSections, emptyList(), analysisSections, historySections, settingsSections)
-        val navLabels = listOf("BERANDA", "STOCKITY", "STRATEGI", "RIWAYAT", "PENGATURAN")
+        val engineSections = mutableListOf<android.view.View>()
+        val engineIntro = sectionBox("ENGINE ANALISIS")
+        engineIntro.addView(label(
+            "Mesin analisis mandiri untuk memindai market dan mencari peluang BUY, SELL, atau WAIT. Halaman ini terpisah dari panel Internal dan External.",
+            11, muted
+        ))
+        engineIntro.addView(label(
+            "Modul pemindaian aktif akan dihubungkan ke pembaca market dan mesin analisis yang sudah ada pada tahap implementasi berikutnya.",
+            11, Color.rgb(231, 180, 86)
+        ))
+        engineSections.add(engineIntro)
+
+        val pages = listOf(homeSections, emptyList(), analysisSections, engineSections, historySections, settingsSections)
+        val navLabels = listOf("BERANDA", "STOCKITY", "STRATEGI", "ENGINE ANALISIS", "RIWAYAT", "PENGATURAN")
         scroll.addView(body)
         val webView = createPersistentStockityWebView()
         stockityWebView = webView
