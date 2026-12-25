@@ -119,10 +119,9 @@ class EngineAnalysisActivity : Activity() {
                 })
                 setOnClickListener {
                     if (index == 3) return@setOnClickListener
-                    val target = Intent(this@EngineAnalysisActivity, MainActivity::class.java)
-                        .putExtra("open_page_after_engine", index)
-                        .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                    startActivity(target)
+                    sendBroadcast(Intent(MainActivity.ACTION_ENGINE_NAVIGATE)
+                        .setPackage(packageName)
+                        .putExtra(MainActivity.EXTRA_ENGINE_PAGE, index))
                     finish()
                 }
             }
