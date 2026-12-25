@@ -1,0 +1,179 @@
+package com.trades84.botstockity
+
+import android.app.Activity
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.graphics.Color
+import android.graphics.Typeface
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.Gravity
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import java.util.Locale
+import java.util.regex.Pattern
+
+/** Engine mandiri: capture, lifecycle, tampilan, dan penyimpanan terpisah dari panel Internal. */
+class EngineAnalysisActivity : Activity() {
+    private val handler = Handler(Looper.getMainLooper())
+    private val recognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
+    private lateinit var status: TextView
+    private lateinit var marketView: TextView
+    private lateinit var resultView: TextView
+    private lateinit var scanButton: Button
+    private var market = "--"
+    private var payout = "--"
+    private var busy = false
+    private val prefs by lazy { getSharedPreferences("engine_analysis_state", MODE_PRIVATE) }
+
+    private val marketReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != InternalMarketActions.ACTION_MARKET) return
+            market = intent.getStringExtra("market") ?: market
+            payout = intent.getStringExtra("payout") ?: payout
+            marketView.text = "$market  •  PAYOUT $payout"
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.statusBarColor = Color.rgb(10, 17, 29)
+        window.navigationBarColor = Color.rgb(10, 17, 29)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(16), dp(18), dp(18))
+            setBackgroundColor(Color.rgb(10, 17, 29))
+        }
+        root.addView(text("ENGINE ANALISIS", 23, Color.rgb(35,205,220), true))
+        root.addView(text("Pemindaian mandiri • Browser Stockity yang sama", 12, 0xff9baabe.toInt()))
+        marketView = text("$market  •  PAYOUT $payout", 14, Color.WHITE, true)
+        marketView.setPadding(0, dp(18), 0, dp(12))
+        root.addView(marketView)
+        status = text("Siap. Buka tab ini saat chart Stockity tampil.", 12, 0xff9baabe.toInt())
+        root.addView(status)
+        scanButton = Button(this).apply {
+            text = "SCAN ENGINE SEKARANG"
+            setTextColor(Color.WHITE)
+            setBackgroundColor(Color.rgb(0, 135, 170))
+            setOnClickListener { runIndependentScan() }
+        }
+        root.addView(scanButton, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(14) })
+        resultView = text(prefs.getString("last_result", "Belum ada hasil scan.") ?: "Belum ada hasil scan.", 13, Color.WHITE)
+        resultView.setPadding(dp(12), dp(14), dp(12), dp(14))
+        resultView.background = android.graphics.drawable.GradientDrawable().apply {
+            setColor(Color.rgb(17,29,46)); cornerRadius = dp(14).toFloat()
+            setStroke(dp(1), Color.rgb(43,61,82))
+        }
+        val scroll = ScrollView(this).apply { addView(resultView) }
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(14) })
+        setContentView(root)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        val filter = IntentFilter(InternalMarketActions.ACTION_MARKET)
+        if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(marketReceiver, filter, RECEIVER_NOT_EXPORTED)
+        else { @Suppress("DEPRECATION") registerReceiver(marketReceiver, filter) }
+    }
+
+    override fun onStop() {
+        try { unregisterReceiver(marketReceiver) } catch (_: Exception) {}
+        super.onStop()
+    }
+
+    private fun runIndependentScan() {
+        if (busy) return
+        busy = true
+        scanButton.isEnabled = false
+        status.text = "Mengambil frame chart dari WebView Stockity..."
+        EngineWebViewCapture.request { frame, failure ->
+            if (frame == null) {
+                finishScan("GAGAL CAPTURE: ${failure ?: "WebView belum tersedia"}")
+                return@request
+            }
+            val bitmap = frame.bitmap
+            recognizer.process(InputImage.fromBitmap(bitmap, 0))
+                .addOnSuccessListener { vision ->
+                    val timer = Regex("(?<!\\d)([0-5]?\\d):([0-5]\\d)(?!\\d)")
+                        .findAll(vision.text).map { it.value }.lastOrNull()
+                    analyzeFrame(bitmap, timer)
+                }
+                .addOnFailureListener { analyzeFrame(bitmap, null) }
+        }
+    }
+
+    private fun analyzeFrame(bitmap: android.graphics.Bitmap, timer: String?) {
+        try {
+            val age = timer?.let { value ->
+                val parts = value.split(":")
+                (parts[0].toInt() * 60 + parts[1].toInt()).let { Math.floorMod(60 - it, 60) }
+            }
+            val detection = CandleDetector.detect(bitmap, timer ?: "", null, null, "engine-independent", 60, age, false)
+            val factorCandles = detection.candles.filterNot { it.clippedTop || it.clippedBottom }
+            val analysis = MarketAnalysis.evaluate(
+                factorCandles, timer != null, timer ?: "",
+                MarketAnalysis.Config(temporaryMinAgeSeconds = 45, candlePeriodSeconds = 60,
+                    phoneCandleAgeSeconds = age)
+            )
+            val stage5b = Stage5BAnalysis.evaluate(factorCandles, analysis.atr,
+                analysis.temporaryDecision.contains("ikut"))
+            val candle = Stage5CAnalysis.candlestick(factorCandles, analysis.candleAgeSeconds, 45)
+            val bollinger = Stage5CAnalysis.bollingerEma(factorCandles, analysis.candleAgeSeconds, 45)
+            val strengths = linkedMapOf(
+                "Trend" to (analysis.trend?.strength ?: 0.0),
+                "Price Action" to stage5b.priceAction.strength,
+                "Support / Resistance" to stage5b.supportResistance.strength,
+                "Momentum" to (analysis.momentum?.strength ?: 0.0),
+                "Candlestick" to candle.strength,
+                "Bollinger + EMA" to bollinger.strength
+            )
+            val selected = listOf("Trend", "Price Action", "Support / Resistance", "Momentum", "Candlestick", "Bollinger + EMA")
+            var decision = Stage6Engine.evaluateSelected(strengths, selected, analysis.filterPassed,
+                timer?.let { val p=it.split(":"); p[1].toInt() }, Stage6Engine.DEFAULT_SCORE_DIFFERENCE_POINTS,
+                Stage6Engine.MIN_BUY_SECONDS)
+            if (market == "--" || payout == "--") decision = decision.copy(signal = "WAIT", waitReason = "Market/payout belum terbaca")
+            val report = buildString {
+                append("HASIL: ${decision.signal}\n")
+                append("Market: $market  |  Payout: $payout\n")
+                append("Score: ${"%.3f".format(Locale.US, decision.score)}  |  BUY ${"%.1f".format(Locale.US, decision.buy)}%  |  SELL ${"%.1f".format(Locale.US, decision.sell)}%\n")
+                append("Candle terdeteksi: ${detection.candles.size}  |  valid untuk faktor: ${factorCandles.size}\n")
+                append("Timer: ${timer ?: "tidak terbaca"}  |  Filter: ${analysis.filterReason}\n")
+                if (decision.waitReason.isNotBlank()) append("Alasan WAIT: ${decision.waitReason}\n")
+                append("\nFAKTOR\n")
+                strengths.forEach { (name, value) -> append("$name: ${"%+.3f".format(Locale.US, value)}\n") }
+                append("\n${detection.validationLog()}")
+            }
+            prefs.edit().putString("last_result", report).putLong("last_scan_at", System.currentTimeMillis()).apply()
+            resultView.text = report
+            finishScan("Scan selesai.")
+        } catch (error: Exception) {
+            finishScan("GAGAL ANALISIS: ${error.message ?: error.javaClass.simpleName}")
+        } finally {
+            if (!bitmap.isRecycled) bitmap.recycle()
+        }
+    }
+
+    private fun finishScan(message: String) {
+        handler.post {
+            busy = false
+            scanButton.isEnabled = true
+            status.text = message
+        }
+    }
+
+    private fun text(value: String, size: Int, color: Int, bold: Boolean = false) = TextView(this).apply {
+        text = value; textSize = size.toFloat(); setTextColor(color)
+        if (bold) typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+        setPadding(0, dp(5), 0, dp(5))
+    }
+    private fun dp(value: Int) = (value * resources.displayMetrics.density + 0.5f).toInt()
+    override fun onDestroy() { try { recognizer.close() } catch (_: Exception) {}; super.onDestroy() }
+}
