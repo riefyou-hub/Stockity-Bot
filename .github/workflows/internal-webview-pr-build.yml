@@ -20,8 +20,8 @@ jobs:
     runs-on: ubuntu-latest
     env:
       HAS_SIGNING_KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
-      APP_VERSION: "0.14"
-      APP_VERSION_CODE: "565"
+      APP_VERSION: "0.15"
+      APP_VERSION_CODE: "566"
     steps:
       - name: Checkout
         uses: actions/checkout@v4
