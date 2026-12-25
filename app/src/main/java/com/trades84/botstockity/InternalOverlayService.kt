@@ -95,6 +95,8 @@ class InternalOverlayService : Service() {
     private var lastCaptureFile = "—"
     private var scanInProgress = false
     private var scanButtonView: View? = null
+    private var manualScanBubble: TextView? = null
+    private var manualScanBubbleParams: WindowManager.LayoutParams? = null
     private var scanButtonPulseAnimator: android.animation.ObjectAnimator? = null
     private var lastAutoScanAttemptAt = 0L
     private var signalToneGenerator: ToneGenerator? = null
@@ -1283,7 +1285,125 @@ class InternalOverlayService : Service() {
             panelAttached = false
         }
         if (!expanded) root.post { alignMiniPanelToChartLine() }
+        ensureManualScanBubble()
         restoreLastScanDisplay()
+    }
+
+
+    /**
+     * Floating manual-scan shortcut for the INTERNAL reader.
+     * It delegates to the existing SCAN button so capture, validation,
+     * analysis, and result handling remain on the established pipeline.
+     */
+    private fun ensureManualScanBubble() {
+        if (!Settings.canDrawOverlays(this) || !hostVisible) {
+            manualScanBubble?.let { bubble ->
+                try { wm.removeViewImmediate(bubble) } catch (_: Exception) {}
+            }
+            manualScanBubble = null
+            manualScanBubbleParams = null
+            return
+        }
+        if (manualScanBubble?.isAttachedToWindow == true) return
+
+        val size = dp(56)
+        val bubble = TextView(this).apply {
+            text = "◎"
+            textSize = 29f
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            setTextColor(Color.WHITE)
+            elevation = dp(8).toFloat()
+            contentDescription = "SCAN MANUAL INTERNAL"
+            val shape = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.rgb(0, 190, 211), Color.rgb(0, 112, 157))
+            ).apply {
+                shape = GradientDrawable.OVAL
+                setStroke(dp(2), Color.rgb(93, 231, 241))
+            }
+            background = RippleDrawable(
+                ColorStateList.valueOf(Color.argb(85, 255, 255, 255)),
+                shape,
+                null
+            )
+            setOnClickListener {
+                val action = scanButtonView
+                if (action == null) {
+                    android.widget.Toast.makeText(
+                        this@InternalOverlayService,
+                        "Panel Internal sedang menyiapkan tombol scan. Coba lagi sebentar.",
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                } else {
+                    action.performClick()
+                }
+            }
+        }
+        val prefs = getSharedPreferences("internal_manual_scan_bubble", MODE_PRIVATE)
+        val screenW = resources.displayMetrics.widthPixels
+        val screenH = resources.displayMetrics.heightPixels
+        val params = WindowManager.LayoutParams(
+            size,
+            size,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = prefs.getInt("x", (screenW - size - dp(14)).coerceAtLeast(0))
+                .coerceIn(0, (screenW - size).coerceAtLeast(0))
+            y = prefs.getInt("y", (screenH * 0.56f).toInt())
+                .coerceIn(0, (screenH - size).coerceAtLeast(0))
+        }
+
+        val touchSlop = android.view.ViewConfiguration.get(this).scaledTouchSlop
+        var downRawX = 0f
+        var downRawY = 0f
+        var startX = 0
+        var startY = 0
+        var dragging = false
+        bubble.setOnTouchListener { view, event ->
+            when (event.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    downRawX = event.rawX
+                    downRawY = event.rawY
+                    startX = params.x
+                    startY = params.y
+                    dragging = false
+                    true
+                }
+                android.view.MotionEvent.ACTION_MOVE -> {
+                    val dx = (event.rawX - downRawX).toInt()
+                    val dy = (event.rawY - downRawY).toInt()
+                    if (kotlin.math.abs(dx) > touchSlop || kotlin.math.abs(dy) > touchSlop) dragging = true
+                    if (dragging) {
+                        params.x = (startX + dx).coerceIn(0, (screenW - view.width).coerceAtLeast(0))
+                        params.y = (startY + dy).coerceIn(0, (screenH - view.height).coerceAtLeast(0))
+                        try { wm.updateViewLayout(view, params) } catch (_: Exception) {}
+                    }
+                    true
+                }
+                android.view.MotionEvent.ACTION_UP -> {
+                    if (dragging) {
+                        prefs.edit().putInt("x", params.x).putInt("y", params.y).apply()
+                    } else {
+                        view.performClick()
+                    }
+                    true
+                }
+                android.view.MotionEvent.ACTION_CANCEL -> true
+                else -> false
+            }
+        }
+        try {
+            wm.addView(bubble, params)
+            manualScanBubble = bubble
+            manualScanBubbleParams = params
+        } catch (error: Exception) {
+            Log.w("InternalManualScan", "Gagal memasang tombol scan mengambang", error)
+        }
     }
 
     private fun alignMiniPanelToChartLine() {
@@ -4718,6 +4838,9 @@ class InternalOverlayService : Service() {
             }
         }
         panel = null
+        manualScanBubble?.let { bubble -> try { wm.removeViewImmediate(bubble) } catch (_: Exception) {} }
+        manualScanBubble = null
+        manualScanBubbleParams = null
         panelLayoutParams = null
         handler.removeCallbacks(timerTick)
         handler.removeCallbacks(countdownTick)
