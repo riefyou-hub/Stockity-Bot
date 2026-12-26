@@ -278,6 +278,19 @@ class EngineAnalysisActivity : Activity() {
             // Bollinger(20) baru ikut voting setelah tersedia 20 candle valid.
             val selected = listOf("Trend", "Price Action", "Support / Resistance", "Momentum", "Candlestick") +
                 if (factorCandles.size >= 20) listOf("Bollinger + EMA") else emptyList()
+            val directionDiff = strengths.map { (name, value) ->
+                val internal = internalStrengths[name] ?: 0.0
+                "$name Engine=${if (value > 0) "BUY" else if (value < 0) "SELL" else "NETRAL"} / Internal=${if (internal > 0) "BUY" else if (internal < 0) "SELL" else "NETRAL"}" +
+                    if (value * internal < 0) " [BERLAWANAN]" else ""
+            }.joinToString("\n")
+            val factorDiagnostics = buildString {
+                append("Trend: ${analysis.trendDiagnostics}; candle=${analysis.trendDiagnostics["candleCount"]}\n")
+                append("Price Action: ${stage5b.diagnostics["priceAction"]}; candle=${stage5b.diagnostics["priceActionCandleCount"]}\n")
+                append("Support/Resistance: zona=${stage5b.diagnostics["supportResistanceZones"]}; kandidat=${stage5b.diagnostics["supportResistanceCandidates"]}; candle=${stage5b.diagnostics["supportResistanceCandleCount"]}\n")
+                append("Momentum: ${analysis.momentumDiagnostics}; candle=${analysis.momentumDiagnostics["candleCount"]}\n")
+                append("Candlestick: pola=${candle.diagnostics["pattern"]}; konteks=${candle.diagnostics["context"]}; body/avg=${candle.diagnostics["bodyToAverage"]}; wick atas/bawah=${candle.diagnostics["upperWickToAverage"]}/${candle.diagnostics["lowerWickToAverage"]}; candle=${candle.diagnostics["candleCount"]}; ${candle.label}\n")
+                append("Bollinger+EMA: %B=${bollinger.diagnostics["percentB"]}; bandwidth=${bollinger.diagnostics["bandwidth"]}; EMA21=${bollinger.diagnostics["ema21"]}; candle=${bollinger.diagnostics["candleCount"]}; ${bollinger.label}; ${bollinger.detail}\n")
+            }
             var decision = Stage6Engine.evaluateSelected(strengths, selected, analysis.filterPassed,
                 timer?.let { val p=it.split(":"); p[1].toInt() }, Stage6Engine.DEFAULT_SCORE_DIFFERENCE_POINTS,
                 Stage6Engine.MIN_BUY_SECONDS)
@@ -290,10 +303,14 @@ class EngineAnalysisActivity : Activity() {
                 append("Valid untuk faktor: ${factorCandles.size}\\n")
                 append("Capture: ${bitmap.width}x${bitmap.height} | piksel candle warna: $vividPixels (hijau $greenPixels / merah $redPixels)\n")
                 if (detection.error != null) append("Diagnostik detektor: ${detection.error}\n")
-                append("Timer: ${timer ?: "tidak terbaca"}  |  Filter: ${analysis.filterReason}\n")
+                append("Timer: ${timerDisplay} | umur candle: ${age} dtk | sumber: ${timerSource} | status: terbaca\n")
+                append("Status transaksi: ${if (timer == null) "OCR countdown tidak terbaca; umur dari jam HP" else "countdown OCR terbaca"}\n")
+                append("Filter struktur: ${analysis.filterReason}\n")
                 if (decision.waitReason.isNotBlank()) append("Alasan WAIT: ${decision.waitReason}\n")
                 append("\nFAKTOR\n")
                 strengths.forEach { (name, value) -> append("$name: ${"%+.3f".format(Locale.US, value)}\n") }
+                append("\nDETAIL NILAI MENTAH FAKTOR\n$factorDiagnostics")
+                append("SILANG-PERIKSA ARAH ENGINE vs INTERNAL\n$directionDiff\n")
                 append("\n${detection.validationLog()}")
             }
             prefs.edit().putString("last_result", report).putLong("last_scan_at", System.currentTimeMillis()).apply()
