@@ -65,9 +65,23 @@ object EngineCandleDetector {
         val greenColumns = IntArray(roiWidth)
         val redColumns = IntArray(roiWidth)
         val hsv = FloatArray(3)
+        var roiGreenPixels = 0
+        var roiRedPixels = 0
+        var roiSaturatedPixels = 0
+        var roiMinX = roiWidth
+        var roiMaxX = -1
+        var roiMinY = roiHeight
+        var roiMaxY = -1
+        var roiMinHue = 360f
+        var roiMaxHue = 0f
 
         for (cx in 0 until roiWidth) for (row in 0 until roiHeight) {
             Color.colorToHSV(pixels[(top + row) * width + cx], hsv)
+            if (hsv[1] >= 0.12f && hsv[2] >= 0.16f) {
+                roiSaturatedPixels++
+                roiMinHue = min(roiMinHue, hsv[0])
+                roiMaxHue = max(roiMaxHue, hsv[0])
+            }
             // Wick Stockity sering hanya 1–2 px dan lebih pucat daripada body.
             if (hsv[1] < 0.12f || hsv[2] < 0.16f) continue
             val hue = hsv[0]
@@ -75,13 +89,21 @@ object EngineCandleDetector {
             if (hue in 75f..165f) {
                 greenByColumn[cx][row] = 1
                 greenColumns[cx]++
+                roiGreenPixels++
             // Merah bearish: merah berada di sekitar 0°/360° pada roda hue HSV.
             } else if (hue <= 22f || hue >= 338f) {
                 redByColumn[cx][row] = 1
                 redColumns[cx]++
+                roiRedPixels++
             }
-            // Grid putus-putus dan garis putih/crosshair ber-saturasi rendah terabaikan.
-            // Label harga di kanan dan tombol trade di bawah berada di luar area chart.
+        }
+        for (x in 0 until roiWidth) if (greenColumns[x] + redColumns[x] > 0) {
+            roiMinX = min(roiMinX, x); roiMaxX = max(roiMaxX, x)
+        }
+        for (y in 0 until roiHeight) {
+            var found = false
+            for (x in 0 until roiWidth) if (greenByColumn[x][y] + redByColumn[x][y] > 0) { found = true; break }
+            if (found) { roiMinY = min(roiMinY, y); roiMaxY = max(roiMaxY, y) }
         }
 
         val groups = mutableListOf<IntRange>()
@@ -119,10 +141,17 @@ object EngineCandleDetector {
         android.util.Log.i("CandleDetector",
             "ROI source=${boundsSource}, bounds=${left},${top}-${right},${bottom}, bitmap=${width}x${height}, groups=${groups.size}")
         val minimumGroups = minimumCandles.coerceAtLeast(2)
-        if (groups.size < minimumGroups) return failure(
-            if (internalFiltering) "Candle ${groups.size}/${minimumGroups} (butuh ${minimumGroups}), perkecil chart dengan tombol -"
-            else "Data candle kurang: terdeteksi ${groups.size}, minimum ${minimumGroups} (ROI ${boundsSource} y=${top}..${bottom})"
-        )
+        if (groups.size < minimumGroups) {
+            val colorBounds = if (roiMaxX >= 0 && roiMaxY >= 0)
+                "bbox x=${roiMinX}..${roiMaxX}, y=${top + roiMinY}..${top + roiMaxY}"
+            else "bbox kosong"
+            val colorStats = "ROI pixel hijau=${roiGreenPixels}, merah=${roiRedPixels}, saturated=${roiSaturatedPixels}, hue=${"%.1f".format(java.util.Locale.US, roiMinHue)}..${"%.1f".format(java.util.Locale.US, roiMaxHue)}, kolom aktif=${(greenColumns.indices).count { greenColumns[it] + redColumns[it] > 0 }}, ${colorBounds}"
+            android.util.Log.w("CandleDetector", "ENGINE_DIAGNOSTIC | source=${boundsSource} | ${colorStats} | groups=${groups.size}")
+            return failure(
+                (if (internalFiltering) "Candle ${groups.size}/${minimumGroups} (butuh ${minimumGroups}), perkecil chart dengan tombol -" else "Data candle kurang: terdeteksi ${groups.size}, minimum ${minimumGroups} (ROI ${boundsSource} y=${top}..${bottom})") +
+                    if (isEngineCapture) " | ${colorStats}" else ""
+            )
+        }
 
         val rejectedTimerXs = mutableListOf<Int>()
         val rejectedTimerGroups = mutableListOf<IntRange>()
