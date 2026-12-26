@@ -597,7 +597,7 @@ class EngineAnalysisActivity : Activity() {
                 append("Timer: ${timerDisplay} | umur candle: ${age} dtk | sumber: ${timerSource} | status: terbaca\n")
                 append("Status transaksi: ${if (timer == null) "OCR countdown tidak terbaca; umur dari jam HP" else "countdown OCR terbaca"}\n")
                 append("Filter struktur: ${analysis.filterReason}\n")
-                if (decision.waitReason.isNotBlank()) append("Alasan WAIT: ${decision.waitReason}\n")
+                // Status WAIT/BELUM VALID tidak ditampilkan di kartu; status sinyal cukup pada chart.
                 append("\nFAKTOR\n")
                 strengths.forEach { (name, value) -> append("$name: ${"%+.3f".format(Locale.US, value)}\n") }
                 append("\nDETAIL NILAI MENTAH FAKTOR\n$factorDiagnostics")
