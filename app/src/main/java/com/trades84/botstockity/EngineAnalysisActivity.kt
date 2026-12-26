@@ -293,9 +293,36 @@ class EngineAnalysisActivity : Activity() {
             bottomMargin = dp(4)
         })
 
-        // Navigasi utama berikon dimiliki MainActivity dan tetap terlihat di belakang overlay Engine.
-        // Jangan membuat navigasi kedua di Activity transparan ini; sisakan ruang 70dp di bawah.
-        setContentView(root)
+        // Activity Engine transparan berada di atas MainActivity, sehingga sentuhan tidak
+        // otomatis menembus ke navigasi di belakangnya. Pasang hit-area transparan tepat
+        // di atas navigasi asli; ikon/label tetap hanya milik MainActivity.
+        val screen = android.widget.FrameLayout(this).apply {
+            setBackgroundColor(Color.TRANSPARENT)
+            addView(root, android.widget.FrameLayout.LayoutParams(-1, -1))
+        }
+        val navTouchLayer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(Color.TRANSPARENT)
+            val labels = listOf("BERANDA", "STOCKITY", "STRATEGI", "ENGINE", "RIWAYAT", "PENGATURAN")
+            labels.forEachIndexed { index, label ->
+                addView(android.view.View(this@EngineAnalysisActivity).apply {
+                    contentDescription = label
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener {
+                        sendBroadcast(Intent(MainActivity.ACTION_ENGINE_NAVIGATE)
+                            .setPackage(packageName)
+                            .putExtra(MainActivity.EXTRA_ENGINE_PAGE, index))
+                        if (index != 3) finish()
+                    }
+                }, LinearLayout.LayoutParams(0, -1, 1f))
+            }
+        }
+        screen.addView(navTouchLayer, android.widget.FrameLayout.LayoutParams(
+            -1, dp(70), Gravity.BOTTOM
+        ))
+        setContentView(screen)
     }
 
     override fun onStart() {
