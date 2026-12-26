@@ -2,22 +2,16 @@ package com.trades84.botstockity
 
 import android.app.Activity
 import android.graphics.Bitmap
-import android.graphics.Rect
-import android.os.Build
+import android.graphics.Canvas
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.view.PixelCopy
 import android.view.View
 import android.webkit.WebView
 import java.lang.ref.WeakReference
 import java.util.concurrent.atomic.AtomicBoolean
 
-/**
- * Menangkap frame dari Window Activity yang memuat WebView.
- * Window overlay bot adalah window terpisah sehingga tidak ikut menjadi sumber PixelCopy.
- * Jika navigasi bawah sedang menutupi WebView, bagian tertutup dikeluarkan dari sourceRect.
- */
+/** Capture Engine mandiri langsung dari instance WebView Stockity yang dipakai Browser Internal. */
 data class EngineWebViewFrame(
     val bitmap: Bitmap,
     val webViewWidth: Int,
@@ -29,8 +23,7 @@ data class EngineWebViewFrame(
 object EngineWebViewCapture {
     private data class Host(
         val activity: WeakReference<Activity>,
-        val webView: WeakReference<WebView>,
-        val bottomNavigation: WeakReference<View>?
+        val webView: WeakReference<WebView>
     )
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -40,11 +33,7 @@ object EngineWebViewCapture {
     private var host: Host? = null
 
     fun attach(activity: Activity, webView: WebView, bottomNavigation: View?) {
-        host = Host(
-            WeakReference(activity),
-            WeakReference(webView),
-            bottomNavigation?.let { WeakReference(it) }
-        )
+        host = Host(WeakReference(activity), WeakReference(webView))
     }
 
     fun detach(activity: Activity) {
@@ -58,34 +47,24 @@ object EngineWebViewCapture {
             callback(null, "WebView Engine belum terhubung")
             return
         }
-
         val action = Runnable { captureOnMain(current, callback) }
-        if (Looper.myLooper() == Looper.getMainLooper()) {
-            action.run()
-        } else {
-            mainHandler.post(action)
-        }
+        if (Looper.myLooper() == Looper.getMainLooper()) action.run()
+        else mainHandler.post(action)
     }
 
     private fun captureOnMain(
         current: Host,
         callback: (EngineWebViewFrame?, String?) -> Unit
     ) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-            callback(null, "PixelCopy memerlukan Android 8.0 atau lebih baru")
-            return
-        }
         if (!inFlight.compareAndSet(false, true)) {
-            callback(null, "Tangkapan WebView lain masih berjalan")
+            callback(null, "Tangkapan Engine lain masih berjalan")
             return
         }
 
         val activity = current.activity.get()
         val webView = current.webView.get()
-        val nav = current.bottomNavigation?.get()
-
         if (activity == null || webView == null || activity.isFinishing ||
-            (Build.VERSION.SDK_INT >= 17 && activity.isDestroyed)) {
+            (android.os.Build.VERSION.SDK_INT >= 17 && activity.isDestroyed)) {
             inFlight.set(false)
             callback(null, "Activity/WebView Engine tidak tersedia")
             return
@@ -93,96 +72,40 @@ object EngineWebViewCapture {
 
         webView.post {
             val startedAt = SystemClock.elapsedRealtime()
+            var bitmap: Bitmap? = null
             try {
-                if (!webView.isAttachedToWindow || !webView.isShown || webView.width <= 0 || webView.height <= 0) {
+                // Activity Main berada di belakang EngineAnalysisActivity. Karena itu
+                // jangan memakai isShown/PixelCopy Window: keduanya dapat gagal saat
+                // Window browser tidak menjadi Window terdepan. Render instance WebView
+                // yang sama langsung ke bitmap khusus Engine.
+                if (!webView.isAttachedToWindow || webView.width <= 0 || webView.height <= 0 ||
+                    webView.visibility != View.VISIBLE || webView.contentHeight <= 0) {
                     inFlight.set(false)
-                    callback(null, "WebView Engine tidak sedang tampil atau belum selesai layout")
+                    callback(null, "WebView Stockity belum siap atau belum memiliki konten chart")
                     return@post
                 }
 
-                val location = IntArray(2)
-                webView.getLocationInWindow(location)
-                val viewLeft = location[0]
-                val viewTop = location[1]
-                val viewWidth = webView.width
-                val viewHeight = webView.height
-                var visibleHeight = viewHeight
-
-                // Bottom navigation adalah overlay sibling di atas WebView.
-                // Jangan masukkan piksel menu ke bitmap analisis.
-                if (nav != null && nav.visibility == View.VISIBLE &&
-                    nav.isAttachedToWindow && nav.width > 0 && nav.height > 0) {
-                    val navLocation = IntArray(2)
-                    nav.getLocationInWindow(navLocation)
-                    val navLeft = navLocation[0]
-                    val navTop = navLocation[1]
-                    val navRight = navLeft + nav.width
-                    val navBottom = navTop + nav.height
-                    val overlapsHorizontally = navLeft < viewLeft + viewWidth && navRight > viewLeft
-                    val overlapsVertically = navTop < viewTop + viewHeight && navBottom > viewTop
-                    val coversWebViewBottom = navBottom >= viewTop + viewHeight - 2
-                    if (overlapsHorizontally && overlapsVertically && coversWebViewBottom) {
-                        visibleHeight = (navTop - viewTop).coerceIn(1, viewHeight)
-                    }
-                }
-
-                val decor = activity.window.decorView
-                val decorLocation = IntArray(2)
-                decor.getLocationInWindow(decorLocation)
-                val leftInWindow = (viewLeft - decorLocation[0]).coerceAtLeast(0)
-                val topInWindow = (viewTop - decorLocation[1]).coerceAtLeast(0)
-                val rightInWindow = (leftInWindow + viewWidth).coerceAtMost(decor.width)
-                val bottomInWindow = (topInWindow + visibleHeight).coerceAtMost(decor.height)
-                val sourceRect = Rect(leftInWindow, topInWindow, rightInWindow, bottomInWindow)
-
-                if (sourceRect.width() < 200 || sourceRect.height() < 200) {
-                    inFlight.set(false)
-                    callback(null, "Area WebView yang dapat ditangkap terlalu kecil")
-                    return@post
-                }
-
-                val bitmap = Bitmap.createBitmap(
-                    sourceRect.width(),
-                    sourceRect.height(),
-                    Bitmap.Config.ARGB_8888
-                )
-
-                PixelCopy.request(
-                    activity.window,
-                    sourceRect,
-                    bitmap,
-                    { result ->
-                        inFlight.set(false)
-                        val elapsed = SystemClock.elapsedRealtime() - startedAt
-                        if (result == PixelCopy.SUCCESS) {
-                            callback(
-                                EngineWebViewFrame(
-                                    bitmap = bitmap,
-                                    webViewWidth = viewWidth,
-                                    webViewHeight = viewHeight,
-                                    capturedHeight = sourceRect.height(),
-                                    elapsedMs = elapsed
-                                ),
-                                null
-                            )
-                        } else {
-                            bitmap.recycle()
-                            val reason = when (result) {
-                                PixelCopy.ERROR_TIMEOUT -> "PixelCopy timeout"
-                                PixelCopy.ERROR_SOURCE_NO_DATA -> "PixelCopy belum menerima frame WebView"
-                                PixelCopy.ERROR_SOURCE_INVALID -> "Sumber Window PixelCopy tidak valid"
-                                PixelCopy.ERROR_DESTINATION_INVALID -> "Bitmap tujuan PixelCopy tidak valid"
-                                PixelCopy.ERROR_UNKNOWN -> "PixelCopy gagal (kode $result)"
-                                else -> "PixelCopy gagal (kode $result)"
-                            }
-                            callback(null, reason)
-                        }
-                    },
-                    mainHandler
+                val width = webView.width
+                val height = webView.height
+                bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                webView.draw(Canvas(bitmap))
+                val captured = bitmap
+                bitmap = null
+                inFlight.set(false)
+                callback(
+                    EngineWebViewFrame(
+                        bitmap = captured,
+                        webViewWidth = width,
+                        webViewHeight = height,
+                        capturedHeight = height,
+                        elapsedMs = SystemClock.elapsedRealtime() - startedAt
+                    ),
+                    null
                 )
             } catch (error: Exception) {
+                bitmap?.recycle()
                 inFlight.set(false)
-                callback(null, "PixelCopy gagal: ${error.message ?: error.javaClass.simpleName}")
+                callback(null, "Render WebView Engine gagal: ${error.message ?: error.javaClass.simpleName}")
             }
         }
     }
