@@ -2,12 +2,12 @@ package com.trades84.botstockity
 
 import android.app.Activity
 import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.graphics.Rect
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.app.ActivityManager
 import android.view.PixelCopy
 import android.view.View
 import android.webkit.WebView
@@ -20,7 +20,15 @@ data class EngineWebViewFrame(
     val webViewWidth: Int,
     val webViewHeight: Int,
     val capturedHeight: Int,
-    val elapsedMs: Long
+    val elapsedMs: Long,
+    val method: String,
+    val webViewAttached: Boolean,
+    val webViewVisible: Boolean,
+    val webViewX: Int,
+    val webViewY: Int,
+    val layerType: Int,
+    val hardwareAccelerated: Boolean,
+    val activityResumed: Boolean
 )
 
 object EngineWebViewCapture {
@@ -70,13 +78,20 @@ object EngineWebViewCapture {
         webView.post {
             val startedAt = SystemClock.elapsedRealtime()
             if (!webView.isAttachedToWindow || webView.width <= 0 || webView.height <= 0 ||
-                webView.visibility != View.VISIBLE || webView.contentHeight <= 0) {
+                !webView.isShown || webView.contentHeight <= 0) {
                 inFlight.set(false)
                 callback(null, "WebView Stockity belum siap atau belum memiliki konten chart")
                 return@post
             }
             val width = webView.width
             val height = webView.height
+            val diagnosticLocation = IntArray(2)
+            webView.getLocationInWindow(diagnosticLocation)
+            val attachedAtCapture = webView.isAttachedToWindow
+            val visibleAtCapture = webView.isShown
+            val layerAtCapture = webView.layerType
+            val hardwareAtCapture = webView.isHardwareAccelerated
+            val resumedAtCapture = activity.hasWindowFocus() && !activity.isFinishing
             val output = try { Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888) }
                 catch (error: Exception) {
                     inFlight.set(false)
@@ -91,7 +106,9 @@ object EngineWebViewCapture {
                     callback(null, error ?: "Capture chart kosong")
                 } else {
                     callback(EngineWebViewFrame(bitmap, width, height, bitmap.height,
-                        SystemClock.elapsedRealtime() - startedAt), null)
+                        SystemClock.elapsedRealtime() - startedAt, "WebView.draw", attachedAtCapture,
+                        visibleAtCapture, diagnosticLocation[0], diagnosticLocation[1], layerAtCapture,
+                        hardwareAtCapture, resumedAtCapture), null)
                 }
             }
 
@@ -142,19 +159,9 @@ object EngineWebViewCapture {
                     return@post
                 }
 
-                fun drawWebViewFallback(reason: String) {
-                    try {
-                        // Fallback untuk Window yang tidak mempunyai backing surface.
-                        // Gambar langsung instance WebView Stockity yang sama; tidak
-                        // mengubah atau menyentuh konfigurasi panel Internal/External.
-                        val fallback = Bitmap.createBitmap(width, visibleHeight, Bitmap.Config.ARGB_8888)
-                        val canvas = Canvas(fallback)
-                        canvas.clipRect(0, 0, width, visibleHeight)
-                        webView.draw(canvas)
-                        deliver(fallback, null)
-                    } catch (fallbackError: Exception) {
-                        deliver(null, "$reason; fallback WebView.draw gagal: ${fallbackError.message}")
-                    }
+                // WebView.draw() may omit hardware chart canvases; never silently treat it as a valid capture.
+                fun reportPixelCopyFailure(reason: String) {
+                    deliver(null, "$reason; fallback WebView.draw dinonaktifkan karena canvas chart tidak terjamin")
                 }
 
                 val bitmap = Bitmap.createBitmap(
@@ -165,7 +172,9 @@ object EngineWebViewCapture {
                         if (result == PixelCopy.SUCCESS) {
                             inFlight.set(false)
                             callback(EngineWebViewFrame(bitmap, viewWidth, viewHeight,
-                                sourceRect.height(), SystemClock.elapsedRealtime() - startedAt), null)
+                                sourceRect.height(), SystemClock.elapsedRealtime() - startedAt, "PixelCopy",
+                                attachedAtCapture, visibleAtCapture, diagnosticLocation[0], diagnosticLocation[1],
+                                layerAtCapture, hardwareAtCapture, resumedAtCapture), null)
                         } else {
                             bitmap.recycle()
                             val reason = when (result) {
@@ -175,12 +184,12 @@ object EngineWebViewCapture {
                                 PixelCopy.ERROR_DESTINATION_INVALID -> "Bitmap tujuan PixelCopy tidak valid"
                                 else -> "PixelCopy gagal (kode $result)"
                             }
-                            drawWebViewFallback(reason)
+                            reportPixelCopyFailure(reason)
                         }
                     }, mainHandler)
                 } catch (pixelCopyError: Exception) {
                     bitmap.recycle()
-                    drawWebViewFallback("PixelCopy Engine gagal: ${pixelCopyError.message ?: pixelCopyError.javaClass.simpleName}")
+                    reportPixelCopyFailure("PixelCopy Engine gagal: ${pixelCopyError.message ?: pixelCopyError.javaClass.simpleName}")
                 }
             } catch (error: Exception) {
                 // Jika gagal sebelum PixelCopy dibuat, laporkan penyebab aslinya.
