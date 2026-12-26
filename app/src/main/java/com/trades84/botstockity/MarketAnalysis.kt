@@ -32,8 +32,7 @@ object MarketAnalysis {
         val atrLowMedianRatio: Double = 0.50,
         val sidewaysFilterEnabled: Boolean = true,
         val trendWeight: Double = 0.25,
-        val momentumWeight: Double = 0.15,
-        val minimumCandles: Int = 25
+        val momentumWeight: Double = 0.15
     )
     private data class Bar(val high: Double, val low: Double, val close: Double)
 
@@ -52,7 +51,7 @@ object MarketAnalysis {
             includeTemporary -> "sementara ikut (${age} dtk)"
             else -> "sementara dibuang (${age} dtk < ${config.temporaryMinAgeSeconds})"
         }
-        if (usable.size < config.minimumCandles.coerceAtLeast(16)) return MarketAnalysisResult(null, null, false, "Data candle kurang (butuh ${config.minimumCandles.coerceAtLeast(16)})",
+        if (usable.size < 25) return MarketAnalysisResult(null, null, false, "Data candle kurang",
             usable.size, decision, age, 0.0, 0.0, null)
 
         val bars = usable.map { c ->
