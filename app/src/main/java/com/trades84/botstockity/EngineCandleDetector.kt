@@ -40,6 +40,11 @@ object EngineCandleDetector {
         var frameMaxY = -1
         var frameGreenPixels = 0
         var frameRedPixels = 0
+        // Histogram vertikal seluruh frame: membantu menemukan pane chart bila koordinat
+        // WebView/PixelCopy berbeda dari koordinat layout yang dipakai ROI.
+        val frameBandGreen = IntArray(10)
+        val frameBandRed = IntArray(10)
+        val frameBandTotal = IntArray(10)
         for (y in 0 until height) {
             for (x in 0 until width) {
                 Color.colorToHSV(pixels[y * width + x], probeHsv)
@@ -48,7 +53,10 @@ object EngineCandleDetector {
                     frameColorPixels++
                     frameMinX = min(frameMinX, x); frameMaxX = max(frameMaxX, x)
                     frameMinY = min(frameMinY, y); frameMaxY = max(frameMaxY, y)
-                    if (probeHsv[0] in 75f..165f) frameGreenPixels++ else frameRedPixels++
+                    val band = (y * 10 / height).coerceIn(0, 9)
+                    if (probeHsv[0] in 75f..165f) { frameGreenPixels++; frameBandGreen[band]++ }
+                    else { frameRedPixels++; frameBandRed[band]++ }
+                    frameBandTotal[band]++
                     if (x < right) rowHasColor[y] = true
                 }
             }
@@ -156,7 +164,8 @@ object EngineCandleDetector {
                 "bbox x=${roiMinX}..${roiMaxX}, y=${top + roiMinY}..${top + roiMaxY}"
             else "bbox kosong"
             val frameBounds = if (frameMaxX >= 0) "frame bbox x=${frameMinX}..${frameMaxX}, y=${frameMinY}..${frameMaxY}" else "frame bbox kosong"
-            val colorStats = "ROI pixel hijau=${roiGreenPixels}, merah=${roiRedPixels}, saturated=${roiSaturatedPixels}, hue=${"%.1f".format(java.util.Locale.US, roiMinHue)}..${"%.1f".format(java.util.Locale.US, roiMaxHue)}, kolom aktif=${(greenColumns.indices).count { greenColumns[it] + redColumns[it] > 0 }}, ${colorBounds}; FULL frame hijau=${frameGreenPixels}, merah=${frameRedPixels}, total=${frameColorPixels}, ${frameBounds}"
+            val bandStats = (0 until 10).joinToString(";") { i -> "${i*10}-${(i+1)*10}%:${frameBandTotal[i]}(h${frameBandGreen[i]}/m${frameBandRed[i]})" }
+            val colorStats = "ROI pixel hijau=${roiGreenPixels}, merah=${roiRedPixels}, saturated=${roiSaturatedPixels}, hue=${"%.1f".format(java.util.Locale.US, roiMinHue)}..${"%.1f".format(java.util.Locale.US, roiMaxHue)}, kolom aktif=${(greenColumns.indices).count { greenColumns[it] + redColumns[it] > 0 }}, ${colorBounds}; FULL frame hijau=${frameGreenPixels}, merah=${frameRedPixels}, total=${frameColorPixels}, ${frameBounds}; BANDS ${bandStats}"
             android.util.Log.w("CandleDetector", "ENGINE_DIAGNOSTIC | source=${boundsSource} | ${colorStats} | groups=${groups.size}")
             return failure(
                 (if (internalFiltering) "Candle ${groups.size}/${minimumGroups} (butuh ${minimumGroups}), perkecil chart dengan tombol -" else "Data candle kurang: terdeteksi ${groups.size}, minimum ${minimumGroups} (ROI ${boundsSource} y=${top}..${bottom})") +
