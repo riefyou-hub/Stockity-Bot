@@ -775,7 +775,15 @@ class MainActivity : Activity() {
 
     private fun finishEngineCaptureRequest(requestId: String, bitmap: android.graphics.Bitmap?, failure: String?) {
         engineCaptureRequestInProgress = false
-        EngineCaptureCoordinator.complete(requestId, bitmap, failure)
+        val webView = stockityWebView
+        val location = IntArray(2)
+        webView?.getLocationInWindow(location)
+        val diagnostics = if (webView == null) "WebView tidak tersedia saat capture" else
+            "WebView attached=${webView.isAttachedToWindow}, visible=${webView.isShown}, " +
+            "ukuran=${webView.width}x${webView.height}, posisi=${location[0]},${location[1]}, " +
+            "layerType=${webView.layerType}, hardwareAccelerated=${webView.isHardwareAccelerated}, " +
+            "activityResumed=${!isFinishing && !isDestroyed}"
+        EngineCaptureCoordinator.complete(requestId, bitmap, failure, diagnostics)
         navigateToPage?.invoke(engineCapturePreviousPage.coerceIn(0, 5))
         // Return to the existing Engine screen instance; do not recreate the browser Activity.
         startActivity(Intent(this, EngineAnalysisActivity::class.java)
