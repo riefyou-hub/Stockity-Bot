@@ -299,11 +299,7 @@ class EngineAnalysisActivity : Activity() {
         return count
     }
 
-    private fun captureDiagnostics(frame: EngineWebViewFrame): String =
-        "WebView attached=${frame.webViewAttached}, visible=${frame.webViewVisible}, " +
-            "ukuran=${frame.webViewWidth}x${frame.webViewHeight}, posisi=${frame.webViewX},${frame.webViewY}, " +
-            "layerType=${frame.layerType}, hardwareAccelerated=${frame.hardwareAccelerated}, " +
-            "activityResumed=${frame.activityResumed}"
+    private fun captureDiagnostics(frame: EngineWebViewFrame): String =\n        frame.diagnosticSnapshot.ifBlank { "WebView attached=${frame.webViewAttached}, visible=${frame.webViewVisible}, ukuran=${frame.webViewWidth}x${frame.webViewHeight}" }
 
     private fun saveCapture(bitmap: Bitmap): Uri? {
         if (Build.VERSION.SDK_INT < 29) return null
