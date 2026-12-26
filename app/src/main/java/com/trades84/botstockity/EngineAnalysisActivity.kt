@@ -37,6 +37,11 @@ class EngineAnalysisActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var resultView: TextView
     private lateinit var capturePreview: ImageView
+    private lateinit var signalSummaryView: TextView
+    private lateinit var marketSummaryView: TextView
+    private lateinit var scoreSummaryView: TextView
+    private lateinit var factorGrid: LinearLayout
+    private lateinit var technicalToggle: TextView
     private lateinit var scanButton: Button
     private var market = "--"
     private var payout = "--"
@@ -276,30 +281,62 @@ class EngineAnalysisActivity : Activity() {
             setBackgroundColor(Color.rgb(0, 145, 175))
             setOnClickListener { runIndependentScan() }
         }
+        // Kartu ringkasan transparan: sinyal dan faktor aktif terlihat tanpa membuka detail.
+        // Log diagnostik/capture tetap disimpan di panel Detail Teknis.
         val resultPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(10), dp(8), dp(10), dp(6))
+            setPadding(dp(10), dp(5), dp(10), dp(5))
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xff101e30.toInt())
-                cornerRadius = dp(16).toFloat()
+                setColor(0xe6101e30.toInt())
+                cornerRadius = dp(15).toFloat()
                 setStroke(dp(1), Color.rgb(44, 76, 101))
             }
         }
         val panelHandle = android.view.View(this).apply {
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(Color.rgb(70, 91, 112))
+                setColor(Color.rgb(150, 177, 199))
                 cornerRadius = dp(3).toFloat()
             }
         }
-        resultPanel.addView(panelHandle, LinearLayout.LayoutParams(dp(56), dp(5)).apply {
+        resultPanel.addView(panelHandle, LinearLayout.LayoutParams(dp(46), dp(4)).apply {
             gravity = Gravity.CENTER
-            bottomMargin = dp(5)
+            bottomMargin = dp(3)
         })
-        val resultHeading = text("HASIL ANALISIS  •  FAKTOR", 12, Color.rgb(35,205,220), true).apply {
-            visibility = android.view.View.GONE
+        val resultHeading = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(text("HASIL ANALISIS", 10, Color.rgb(49, 211, 224), true),
+                LinearLayout.LayoutParams(0, -2, 1f))
+            addView(text("FAKTOR AKTIF", 8, 0xffaabbd0.toInt(), true))
         }
         resultPanel.addView(resultHeading)
-        resultView = text(prefs.getString("last_result", "Belum ada hasil scan.") ?: "Belum ada hasil scan.", 11, Color.WHITE)
+        signalSummaryView = text("BELUM ADA SINYAL", 16, Color.WHITE, true).apply {
+            setPadding(0, dp(1), 0, dp(1))
+        }
+        resultPanel.addView(signalSummaryView)
+        val metaRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(text("$market  •  PAYOUT $payout", 9, 0xffd5e1ed.toInt()),
+                LinearLayout.LayoutParams(0, -2, 1f))
+            scoreSummaryView = text("BUY --%  /  SELL --%", 8, 0xffaabbd0.toInt())
+            addView(scoreSummaryView)
+        }
+        marketSummaryView = metaRow.getChildAt(0) as TextView
+        resultPanel.addView(metaRow)
+        factorGrid = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(3), 0, dp(1))
+        }
+        resultPanel.addView(factorGrid)
+
+        val technicalToggle = text("DETAIL TEKNIS  ▾", 8, Color.rgb(49, 211, 224), true).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(2), 0, 0)
+        }
+        this.technicalToggle = technicalToggle
+        resultPanel.addView(technicalToggle)
+        resultView = text(prefs.getString("last_result", "Belum ada hasil scan.") ?: "Belum ada hasil scan.", 10, Color.WHITE)
         resultView.setPadding(dp(8), dp(8), dp(8), dp(8))
         capturePreview = ImageView(this).apply {
             adjustViewBounds = true
@@ -314,19 +351,21 @@ class EngineAnalysisActivity : Activity() {
         val resultScroll = ScrollView(this).apply {
             isFillViewport = false
             addView(resultContent)
+            visibility = android.view.View.GONE
         }
         resultPanel.addView(resultScroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        resultScroll.visibility = android.view.View.GONE
-        resultPanel.minimumHeight = dp(34)
-        resultPanel.setOnClickListener {
-            resultPanelExpanded = !resultPanelExpanded
-            resultScroll.visibility = if (resultPanelExpanded) android.view.View.VISIBLE else android.view.View.GONE
+        resultPanel.minimumHeight = dp(150)
+        fun toggleResultDetails(expanded: Boolean) {
+            resultPanelExpanded = expanded
+            resultScroll.visibility = if (expanded) android.view.View.VISIBLE else android.view.View.GONE
+            technicalToggle.text = if (expanded) "TUTUP DETAIL  ▴" else "DETAIL TEKNIS  ▾"
             resultPanel.layoutParams = resultPanel.layoutParams.apply {
-                height = if (resultPanelExpanded) (resources.displayMetrics.heightPixels * 0.42f).toInt() else dp(34)
+                height = if (expanded) (resources.displayMetrics.heightPixels * 0.42f).toInt() else dp(150)
                 (this as? LinearLayout.LayoutParams)?.weight = 0f
             }
             resultPanel.requestLayout()
         }
+        technicalToggle.setOnClickListener { toggleResultDetails(!resultPanelExpanded) }
         panelHandle.setOnTouchListener { view, event ->
             when (event.actionMasked) {
                 android.view.MotionEvent.ACTION_DOWN -> {
@@ -335,21 +374,22 @@ class EngineAnalysisActivity : Activity() {
                 }
                 android.view.MotionEvent.ACTION_UP -> {
                     val delta = event.rawY - ((view.tag as? Float) ?: event.rawY)
-                    if (kotlin.math.abs(delta) > dp(12)) resultPanelExpanded = delta < 0
-                    else resultPanelExpanded = !resultPanelExpanded
-                    resultScroll.visibility = if (resultPanelExpanded) android.view.View.VISIBLE else android.view.View.GONE
-                    resultHeading.visibility = if (resultPanelExpanded) android.view.View.VISIBLE else android.view.View.GONE
-                    resultPanel.layoutParams = resultPanel.layoutParams.apply {
-                        height = if (resultPanelExpanded) (resources.displayMetrics.heightPixels * 0.42f).toInt() else dp(34)
-                        (this as? LinearLayout.LayoutParams)?.weight = 0f
-                    }
-                    resultPanel.requestLayout()
+                    toggleResultDetails(if (kotlin.math.abs(delta) > dp(12)) delta < 0 else !resultPanelExpanded)
                     true
                 }
                 else -> true
             }
         }
-        root.addView(resultPanel, LinearLayout.LayoutParams(-1, dp(42)).apply {
+        resultPanel.setOnClickListener { toggleResultDetails(!resultPanelExpanded) }
+        val savedSignal = prefs.getString("last_signal", null)
+        if (!savedSignal.isNullOrBlank()) {
+            val activeNames = prefs.getStringSet("last_active_factors", null)
+                ?: setOf("Trend", "Price Action", "Support / Resistance", "Momentum", "Candlestick", "Bollinger + EMA")
+            val savedStrengths = activeNames.associateWith { prefs.getFloat("factor_$it", 0f).toDouble() }
+            renderCompactResult(savedSignal, prefs.getFloat("last_score", 0f).toDouble(),
+                prefs.getFloat("last_buy", 0f).toDouble(), prefs.getFloat("last_sell", 0f).toDouble(), savedStrengths)
+        }
+        root.addView(resultPanel, LinearLayout.LayoutParams(-1, dp(150)).apply {
             topMargin = 0
             bottomMargin = 0
             marginStart = dp(12)
@@ -583,13 +623,87 @@ class EngineAnalysisActivity : Activity() {
                 append("SILANG-PERIKSA ARAH ENGINE vs INTERNAL\n$directionDiff\n")
                 append("\n${detection.validationLog()}")
             }
-            prefs.edit().putString("last_result", report).putLong("last_scan_at", System.currentTimeMillis()).apply()
+            prefs.edit()
+                .putString("last_result", report)
+                .putString("last_signal", decision.signal)
+                .putFloat("last_score", decision.score.toFloat())
+                .putFloat("last_buy", decision.buy.toFloat())
+                .putFloat("last_sell", decision.sell.toFloat())
+                .putStringSet("last_active_factors", selected.toSet())
+                .putLong("last_scan_at", System.currentTimeMillis())
+                .apply()
+            strengths.forEach { (name, value) -> prefs.edit().putFloat("factor_$name", value.toFloat()).apply() }
             resultView.text = report
+            renderCompactResult(decision.signal, decision.score, decision.buy, decision.sell, strengths.filterKeys { it in selected })
             finishScan("Scan selesai.")
         } catch (error: Exception) {
             finishScan("GAGAL ANALISIS: ${error.message ?: error.javaClass.simpleName}")
         } finally {
             if (!bitmap.isRecycled) bitmap.recycle()
+        }
+    }
+
+    private fun renderCompactResult(
+        signal: String,
+        score: Double,
+        buy: Double,
+        sell: Double,
+        strengths: Map<String, Double>
+    ) {
+        signalSummaryView.text = when (signal) {
+            "BUY" -> "↑  BUY"
+            "SELL" -> "↓  SELL"
+            else -> "—  WAIT / BELUM VALID"
+        }
+        signalSummaryView.setTextColor(when (signal) {
+            "BUY" -> Color.rgb(55, 235, 115)
+            "SELL" -> Color.rgb(255, 91, 100)
+            else -> Color.rgb(255, 211, 94)
+        })
+        marketSummaryView.text = "$market  •  PAYOUT $payout"
+        scoreSummaryView.text = "BUY %.1f%%  /  SELL %.1f%%".format(Locale.US, buy, sell)
+        factorGrid.removeAllViews()
+        val entries = strengths.entries.toList()
+        for (index in entries.indices step 3) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            for (column in 0..2) {
+                val item = entries.getOrNull(index + column)
+                if (item == null) {
+                    row.addView(android.view.View(this), LinearLayout.LayoutParams(0, dp(25), 1f))
+                } else {
+                    val direction = when {
+                        item.value > 0.0001 -> "BUY"
+                        item.value < -0.0001 -> "SELL"
+                        else -> "NETRAL"
+                    }
+                    val tint = when (direction) {
+                        "BUY" -> Color.rgb(48, 205, 112)
+                        "SELL" -> Color.rgb(245, 91, 99)
+                        else -> Color.rgb(173, 187, 202)
+                    }
+                    val shortName = when (item.key) {
+                        "Support / Resistance" -> "S/R"
+                        "Bollinger + EMA" -> "BB+EMA"
+                        "Candlestick" -> "Candle"
+                        else -> item.key
+                    }
+                    val chip = text("$shortName $direction", 8, tint, true).apply {
+                        gravity = Gravity.CENTER
+                        setPadding(dp(1), dp(1), dp(1), dp(1))
+                        background = android.graphics.drawable.GradientDrawable().apply {
+                            setColor(0x331b2d40)
+                            cornerRadius = dp(6).toFloat()
+                            setStroke(dp(1), Color.argb(90, Color.red(tint), Color.green(tint), Color.blue(tint)))
+                        }
+                    }
+                    row.addView(chip, LinearLayout.LayoutParams(0, dp(25), 1f).apply {
+                        if (column > 0) leftMargin = dp(2)
+                        if (column < 2) rightMargin = dp(2)
+                        bottomMargin = dp(2)
+                    })
+                }
+            }
+            factorGrid.addView(row)
         }
     }
 
