@@ -86,7 +86,7 @@ class EngineAnalysisActivity : Activity() {
         }
         status = text(readerStatus, 9, 0xffaabbd0.toInt())
         status.setPadding(dp(5), dp(2), dp(5), dp(2))
-        root.addView(status)
+        status.visibility = android.view.View.GONE
 
         // Area ini transparan: chart tetap berasal dari WebView Stockity yang sudah ada.
         // Lapisan scan hanya menggambar bingkai dan garis di atas chart, bukan membuat chart baru.
@@ -199,11 +199,6 @@ class EngineAnalysisActivity : Activity() {
             setBackgroundColor(Color.rgb(0, 145, 175))
             setOnClickListener { runIndependentScan() }
         }
-        root.addView(scanButton, LinearLayout.LayoutParams(-1, dp(54)).apply {
-            topMargin = dp(8)
-            bottomMargin = dp(8)
-        })
-
         val resultPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(10), dp(8), dp(10), dp(6))
@@ -276,6 +271,12 @@ class EngineAnalysisActivity : Activity() {
         root.addView(resultPanel, LinearLayout.LayoutParams(-1, dp(34)).apply {
             topMargin = dp(2)
             bottomMargin = dp(4)
+        })
+
+        // Scan button berada paling bawah, tepat di atas navigasi, menutup area BUY/SELL.
+        root.addView(scanButton, LinearLayout.LayoutParams(-1, dp(54)).apply {
+            topMargin = dp(2)
+            bottomMargin = dp(2)
         })
 
         // Activity Engine transparan berada di atas MainActivity, sehingga sentuhan tidak
