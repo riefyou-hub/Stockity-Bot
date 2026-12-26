@@ -199,7 +199,7 @@ class EngineAnalysisActivity : Activity() {
                     else if (hsv[0] <= 22f || hsv[0] >= 338f) { redPixels++; vividPixels++ }
                 }
             }
-            val detection = CandleDetector.detect(bitmap, timer ?: "", null, null, "engine-independent", 60, age, false, minimumCandles = 16)
+            val detection = EngineCandleDetector.detect(bitmap, timer ?: "", null, null, "engine-independent", 60, age, false, minimumCandles = 16)
             val factorCandles = detection.candles.filterNot { it.clippedTop || it.clippedBottom }
             val analysis = EngineMarketAnalysis.evaluate(
                 factorCandles, timer != null, timer ?: "",
