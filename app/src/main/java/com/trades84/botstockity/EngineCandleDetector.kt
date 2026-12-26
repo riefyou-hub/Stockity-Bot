@@ -23,12 +23,14 @@ object EngineCandleDetector {
         val right = (width * 0.77f).roundToInt().coerceIn(1, width)
         // Fallback mengikuti pane chart, bukan ROI lama 19%-64% yang memotong candle.
         // Nilai node (jika tersedia) sudah harus dalam koordinat bitmap.
-        // Engine WebView frame mencakup header dan kontrol transaksi. Gunakan pane chart
-        // yang terlihat pada layout Stockity; jangan menyimpulkan batas chart dari semua
-        // baris berwarna karena tombol BUY/SELL dan ikon header ikut berwarna.
+        // PixelCopy pada perangkat pengguna menghasilkan frame WebView dengan area chart
+        // berada lebih rendah dari perkiraan layout (diagnostik: mayoritas piksel candle
+        // berada pada pita 80-100%). ROI Engine harus mencakup area tersebut; pembatasan
+        // 76% memotong candle sehingga detektor selalu mengembalikan nol.
+        // Batas atas tetap menghindari header; batas bawah mendekati dasar WebView.
         val isEngineCapture = boundsSource.startsWith("engine")
         val originalTop = (chartTopInput ?: (height * (if (isEngineCapture) 0.10f else 0.18f)).roundToInt()).coerceIn(0, height - 2)
-        val originalBottom = (chartBottomInput ?: (height * (if (isEngineCapture) 0.76f else 0.72f)).roundToInt()).coerceIn(originalTop + 1, height - 1)
+        val originalBottom = (chartBottomInput ?: (height * (if (isEngineCapture) 0.98f else 0.72f)).roundToInt()).coerceIn(originalTop + 1, height - 1)
         val pixels = IntArray(width * height)
         source.getPixels(pixels, 0, width, 0, 0, width, height)
         val rowHasColor = BooleanArray(height)
