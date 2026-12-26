@@ -252,6 +252,21 @@ class EngineAnalysisActivity : Activity() {
                 analysis.temporaryDecision.contains("ikut"))
             val candle = Stage5CAnalysis.candlestick(factorCandles, analysis.candleAgeSeconds, 45)
             val bollinger = Stage5CAnalysis.bollingerEma(factorCandles, analysis.candleAgeSeconds, 45)
+            val internalBase = MarketAnalysis.evaluate(factorCandles, true, timer ?: "",
+                MarketAnalysis.Config(temporaryMinAgeSeconds = 45, candlePeriodSeconds = 60,
+                    phoneCandleAgeSeconds = age, minimumCandles = 16))
+            val internalStage5b = Stage5BAnalysis.evaluate(factorCandles, internalBase.atr,
+                internalBase.temporaryDecision.contains("ikut"))
+            val internalCandle = Stage5CAnalysis.candlestick(factorCandles, age, 45)
+            val internalBollinger = Stage5CAnalysis.bollingerEma(factorCandles, age, 45)
+            val internalStrengths = linkedMapOf(
+                "Trend" to (internalBase.trend?.strength ?: 0.0),
+                "Price Action" to internalStage5b.priceAction.strength,
+                "Support / Resistance" to internalStage5b.supportResistance.strength,
+                "Momentum" to (internalBase.momentum?.strength ?: 0.0),
+                "Candlestick" to internalCandle.strength,
+                "Bollinger + EMA" to internalBollinger.strength
+            )
             val strengths = linkedMapOf(
                 "Trend" to (analysis.trend?.strength ?: 0.0),
                 "Price Action" to stage5b.priceAction.strength,
