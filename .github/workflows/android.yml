@@ -2,7 +2,7 @@ name: Android APK and Release
 on:
   workflow_dispatch:
   push:
-    branches: [ main ]
+    branches: [ main, ui/engine-header-compact ]
     paths:
       - "app/**"
       - "*.gradle.kts"
@@ -35,13 +35,10 @@ jobs:
         id: version
         shell: bash
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            VERSION="${GITHUB_REF_NAME#v}"
-          else
-            VERSION="0.10.${GITHUB_RUN_NUMBER}"
-          fi
+          VERSION="0.20"
+          VERSION_CODE="570"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "code=$((560 + GITHUB_RUN_NUMBER))" >> "$GITHUB_OUTPUT"
+          echo "code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
       - name: Run deterministic unit tests
         env:
           APP_VERSION: ${{ steps.version.outputs.version }}
@@ -78,12 +75,3 @@ jobs:
           name: Bot-Stockity-${{ steps.version.outputs.version }}
           path: Bot-Stockity-*.apk
           if-no-files-found: error
-      - name: Publish signed APK to GitHub Releases
-        if: env.HAS_SIGNING_KEY == 'true'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v${{ steps.version.outputs.version }}
-          name: Bot Stockity v${{ steps.version.outputs.version }}
-          files: Bot-Stockity-*.apk
-          generate_release_notes: true
-          make_latest: true
