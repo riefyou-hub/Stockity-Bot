@@ -166,7 +166,7 @@ class MainActivity : Activity() {
     private val engineNavigationReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == ACTION_ENGINE_NAVIGATE) {
-                navigateToPage?.invoke(intent.getIntExtra(EXTRA_ENGINE_PAGE, 0).coerceIn(0, 5))
+                navigateToPage?.invoke(intent.getIntExtra(EXTRA_ENGINE_PAGE, 0).coerceIn(0, 4))
             }
         }
     }
@@ -176,7 +176,7 @@ class MainActivity : Activity() {
     private val stockityWebViewReader by lazy { StockityWebViewReader(this) }
     private val stockityReadLoop = object : Runnable {
         override fun run() {
-            if (currentPage != 1 && currentPage != 3) return
+            if (currentPage != 1) return
             stockityWebView?.let { stockityWebViewReader.read(it) }
             stockityReaderHandler.postDelayed(this, 1000L)
         }
@@ -362,9 +362,6 @@ class MainActivity : Activity() {
                     Uri.parse("package:" + packageName)))
             }
         })
-        panelSection.addView(actionButton("PANEL VPS") {
-            startActivity(Intent(this@MainActivity, VpsSignalActivity::class.java))
-        })
         panelSection.addView(actionButton("PANEL INTERNAL") {
             if (Settings.canDrawOverlays(this@MainActivity)) {
                 // Masuk ke tab Stockity Browser internal terlebih dahulu.
@@ -379,6 +376,9 @@ class MainActivity : Activity() {
                 startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                     Uri.parse("package:" + packageName)))
             }
+        })
+        panelSection.addView(actionButton("ENGINE ANALYSIS") {
+            startActivity(Intent(this@MainActivity, EngineAnalysisActivity::class.java))
         })
         analysisSections.add(panelSection)
         body.layoutParams = android.view.ViewGroup.LayoutParams(
@@ -404,19 +404,8 @@ class MainActivity : Activity() {
         historySections.add(historySection)
         historySections.add(calculatorSection)
 
-        val engineSections = mutableListOf<android.view.View>()
-        val engineIntro = sectionBox("ENGINE ANALISIS")
-        engineIntro.addView(label(
-            "Mesin analisis mandiri untuk memindai market dan mencari peluang BUY, SELL, atau WAIT. Halaman ini terpisah dari panel Internal dan External.",
-            11, muted
-        ))
-        engineIntro.addView(actionButton("BUKA ENGINE ANALISIS") {
-            startActivity(Intent(this@MainActivity, EngineAnalysisActivity::class.java))
-        })
-        engineSections.add(engineIntro)
-
-        val pages = listOf(homeSections, emptyList(), analysisSections, engineSections, historySections, settingsSections)
-        val navLabels = listOf("BERANDA", "STOCKITY", "STRATEGI", "ENGINE ANALISIS", "RIWAYAT", "PENGATURAN")
+        val pages = listOf(homeSections, emptyList(), analysisSections, historySections, settingsSections)
+        val navLabels = listOf("BERANDA", "STOCKITY", "STRATEGI", "RIWAYAT", "PENGATURAN")
         scroll.addView(body)
         val webView = createPersistentStockityWebView()
         stockityWebView = webView
@@ -504,7 +493,7 @@ class MainActivity : Activity() {
         fun showPage(index: Int) {
             currentPage = index
             val inStockity = index == 1
-            val inSharedBrowser = index == 1 || index == 3
+            val inSharedBrowser = index == 1
             updateInternalPanelHostVisibility(inStockity)
             if (inSharedBrowser) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -544,8 +533,8 @@ class MainActivity : Activity() {
         val engineNavFilter = IntentFilter(ACTION_ENGINE_NAVIGATE)
         if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(engineNavigationReceiver, engineNavFilter, RECEIVER_NOT_EXPORTED)
         else { @Suppress("DEPRECATION") registerReceiver(engineNavigationReceiver, engineNavFilter) }
-        navIcons = navLabels.indices.map { index ->
-            DashboardNavIcon(this, index).apply {
+        navIcons = listOf(0, 1, 2, 4, 5).mapIndexed { index, iconType ->
+            DashboardNavIcon(this, iconType).apply {
                 layoutParams = LinearLayout.LayoutParams(dp(25), dp(25))
                 contentDescription = navLabels[index]
             }
@@ -567,7 +556,7 @@ class MainActivity : Activity() {
                     setPadding(0, dp(4), 0, 0)
                     setTextColor(Color.rgb(154, 170, 189))
                 })
-                setOnClickListener { showPage(index); if (index == 3) startActivity(Intent(this@MainActivity, EngineAnalysisActivity::class.java)) }
+                setOnClickListener { showPage(index) }
                 isClickable = true
                 isFocusable = true
             }
@@ -575,7 +564,7 @@ class MainActivity : Activity() {
         navItems.forEach { bottomNav.addView(it) }
         bottomNavigation = bottomNav
         root.addView(bottomNav, FrameLayout.LayoutParams(-1, dp(70), Gravity.BOTTOM))
-        showPage(intent.getIntExtra("open_page_after_engine", 0).coerceIn(0, 5))
+        showPage(intent.getIntExtra("open_page_after_engine", 0).coerceIn(0, 4))
         setContentView(root)
         val splash = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -649,7 +638,7 @@ class MainActivity : Activity() {
             override fun onPageFinished(view: WebView, url: String) {
                 super.onPageFinished(view, url)
                 getSharedPreferences("stockity_browser", MODE_PRIVATE).edit().putString("last_url", url).apply()
-                if (currentPage == 1 || currentPage == 3) {
+                if (currentPage == 1) {
                     stockityReaderHandler.removeCallbacks(stockityReadLoop)
                     stockityReaderHandler.post(stockityReadLoop)
                 }
@@ -725,7 +714,7 @@ class MainActivity : Activity() {
             EngineWebViewCapture.attach(this, webView, bottomNavigation)
         }
         updateInternalPanelHostVisibility(currentPage == 1)
-        if (currentPage == 1 || currentPage == 3) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if (currentPage == 1) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
@@ -826,7 +815,7 @@ class MainActivity : Activity() {
             "layerType=${webView.layerType}, hardwareAccelerated=${webView.isHardwareAccelerated}, " +
             "activityResumed=${!isFinishing && !isDestroyed}"
         EngineCaptureCoordinator.complete(requestId, bitmap, failure, diagnostics)
-        navigateToPage?.invoke(engineCapturePreviousPage.coerceIn(0, 5))
+        navigateToPage?.invoke(engineCapturePreviousPage.coerceIn(0, 4))
         // Return to the existing Engine screen instance; do not recreate the browser Activity.
         startActivity(Intent(this, EngineAnalysisActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP))
