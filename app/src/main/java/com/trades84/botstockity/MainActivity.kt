@@ -838,7 +838,6 @@ class MainActivity : Activity() {
         updateInternalPanelHostVisibility(false)
         window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         InternalWebViewCapture.detach(this)
-        if (currentPage != 3) EngineWebViewCapture.detach(this)
         saveStockityWebViewState()
         super.onPause()
     }
@@ -848,6 +847,7 @@ class MainActivity : Activity() {
         try { unregisterReceiver(engineNavigationReceiver) } catch (_: Exception) {}
         stockityReaderHandler.removeCallbacks(stockityReadLoop)
         InternalWebViewCapture.detach(this)
+        EngineWebViewCapture.detach(this)
         stockityWebViewReader.close()
         stockityWebView?.apply { stopLoading(); removeAllViews(); destroy() }
         stockityWebView = null
