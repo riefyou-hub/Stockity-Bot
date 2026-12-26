@@ -6,18 +6,18 @@ import kotlin.math.roundToInt
 import kotlin.math.tanh
 
 /** Tahap 5A. Harga relatif berasal dari koordinat layar Y yang terbalik (-Y). */
-data class FactorReading(
+data class EngineFactorReading(
     val strength: Double, val label: String, val buy: Int, val sell: Int,
     val weight: Double, val detail: String
 ) { val impact: Double get() = strength * weight / 2.0 }
 
-data class MarketAnalysisResult(
-    val trend: FactorReading?, val momentum: FactorReading?,
+data class EngineMarketAnalysisResult(
+    val trend: EngineFactorReading?, val momentum: EngineFactorReading?,
     val filterPassed: Boolean, val filterReason: String, val candleCount: Int,
     val temporaryDecision: String, val candleAgeSeconds: Int?, val atr: Double, val medianAtr: Double, val adx: Double?,
     val emaSlopeAtr: Double = 0.0, val emaFlatSlopeAtrThreshold: Double = 0.035,
     val adxSidewaysThreshold: Double = 16.0,
-    val priceAction: FactorReading? = null, val supportResistance: FactorReading? = null,
+    val priceAction: EngineFactorReading? = null, val supportResistance: EngineFactorReading? = null,
     val trendDiagnostics: Map<String, Any> = emptyMap(), val momentumDiagnostics: Map<String, Any> = emptyMap()
 )
 
@@ -38,7 +38,7 @@ object EngineMarketAnalysis {
     private data class Bar(val high: Double, val low: Double, val close: Double)
 
     fun evaluate(detected: List<DetectedCandle>, timerReadable: Boolean, buyTimer: String,
-                 config: Config = Config()): MarketAnalysisResult {
+                 config: Config = Config()): EngineMarketAnalysisResult {
         val periodSeconds = config.candlePeriodSeconds.coerceAtLeast(1)
         // Aplikasi selalu memasok phoneCandleAgeSeconds. Fallback timer hanya untuk replay fixture lama/test legacy.
         val age = config.phoneCandleAgeSeconds?.coerceIn(0, periodSeconds - 1)
@@ -52,7 +52,7 @@ object EngineMarketAnalysis {
             includeTemporary -> "sementara ikut (${age} dtk)"
             else -> "sementara dibuang (${age} dtk < ${config.temporaryMinAgeSeconds})"
         }
-        if (usable.size < config.minimumCandles.coerceAtLeast(16)) return MarketAnalysisResult(null, null, false, "Data candle kurang (butuh ${config.minimumCandles.coerceAtLeast(16)})",
+        if (usable.size < config.minimumCandles.coerceAtLeast(16)) return EngineMarketAnalysisResult(null, null, false, "Data candle kurang (butuh ${config.minimumCandles.coerceAtLeast(16)})",
             usable.size, decision, age, 0.0, 0.0, null)
 
         val bars = usable.map { c ->
@@ -83,7 +83,7 @@ object EngineMarketAnalysis {
         val trendLabel = when { trendStrength > 0 -> "Bullish"; trendStrength < 0 -> "Bearish"; else -> "Netral" }
         val trendBuy = percent(trendStrength)
         val trendDiagnostics = mapOf<String, Any>("ema8" to e8.last(), "ema21" to e21.last(), "slope" to slope, "slopePerAtr" to (slope / safeAtr), "atr" to atr, "direction" to trendLabel, "candleCount" to usable.size)
-        val trend = FactorReading(trendStrength, trendLabel, trendBuy, 100 - trendBuy, config.trendWeight,
+        val trend = EngineFactorReading(trendStrength, trendLabel, trendBuy, 100 - trendBuy, config.trendWeight,
             "EMA 8: ${fmt(e8.last())}\nEMA 21: ${fmt(e21.last())}\nSlope EMA 21: ${fmt(slope)}\nATR: ${fmt(atr)}")
 
         // RSI-7 dirata-ratakan dari tiga pembacaan terakhir untuk meredam noise acak.
@@ -101,7 +101,7 @@ object EngineMarketAnalysis {
             else -> "Netral"
         }
         val momentumBuy = percent(momentumStrength)
-        val momentum = FactorReading(momentumStrength, momentumLabel, momentumBuy, 100 - momentumBuy,
+        val momentum = EngineFactorReading(momentumStrength, momentumLabel, momentumBuy, 100 - momentumBuy,
             config.momentumWeight, "RSI 7 (rata-rata 3): ${fmt(rsi)}\nClose terakhir: ${fmt(closes.last())}")
 
         val reason = when {
@@ -111,7 +111,7 @@ object EngineMarketAnalysis {
             atr > averageAtr * config.atrHighMultiple -> "Volatilitas terlalu tinggi"
             else -> "Lolos"
         }
-        return MarketAnalysisResult(trend, momentum, reason == "Lolos", reason, usable.size,
+        return EngineMarketAnalysisResult(trend, momentum, reason == "Lolos", reason, usable.size,
             decision, age, atr, medianAtr, adx, slope / safeAtr, config.emaFlatSlopeAtr, config.adxSidewaysThreshold,
             trendDiagnostics = trendDiagnostics, momentumDiagnostics = momentumDiagnostics)
     }
