@@ -160,6 +160,8 @@ class MainActivity : Activity() {
     private var bottomNavigation: LinearLayout? = null
     private var stockityNavVisible = true
     private var currentPage = 0
+    private var engineCaptureRequestInProgress = false
+    private var engineCapturePreviousPage = 0
     private var navigateToPage: ((Int) -> Unit)? = null
     private val engineNavigationReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -717,6 +719,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        handleEngineCaptureIntent()
         stockityWebView?.let { webView ->
             InternalWebViewCapture.attach(this, webView, bottomNavigation)
             EngineWebViewCapture.attach(this, webView, bottomNavigation)
@@ -730,6 +733,55 @@ class MainActivity : Activity() {
         // Android calls this as the user leaves for Home/Recents/app switching.
         updateInternalPanelHostVisibility(false)
         super.onUserLeaveHint()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleEngineCaptureIntent()
+    }
+
+    private fun handleEngineCaptureIntent() {
+        val requestId = intent?.takeIf { it.action == ACTION_ENGINE_CAPTURE_REQUEST }
+            ?.getStringExtra(EXTRA_ENGINE_CAPTURE_REQUEST_ID) ?: return
+        if (engineCaptureRequestInProgress) return
+        engineCaptureRequestInProgress = true
+        engineCapturePreviousPage = currentPage
+        navigateToPage?.invoke(1)
+        val webView = stockityWebView
+        if (webView == null) {
+            finishEngineCaptureRequest(requestId, null, "WebView Stockity belum dibuat")
+            return
+        }
+        // Wait for attachment/layout and two compositor frames after switching to Stockity.
+        webView.postOnAnimation {
+            webView.postOnAnimation {
+                if (!webView.isAttachedToWindow || !webView.isShown ||
+                    webView.width <= 0 || webView.height <= 0 || webView.windowToken == null) {
+                    finishEngineCaptureRequest(requestId, null, "WebView Stockity belum attached/visible/layout")
+                    return@postOnAnimation
+                }
+                InternalWebViewCapture.request { frame, failure ->
+                    if (frame == null) {
+                        finishEngineCaptureRequest(requestId, null,
+                            failure ?: "Capture internal menolak permintaan (kemungkinan scan sedang berjalan)")
+                    } else {
+                        finishEngineCaptureRequest(requestId, frame.bitmap, null)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun finishEngineCaptureRequest(requestId: String, bitmap: android.graphics.Bitmap?, failure: String?) {
+        engineCaptureRequestInProgress = false
+        EngineCaptureCoordinator.complete(requestId, bitmap, failure)
+        navigateToPage?.invoke(engineCapturePreviousPage.coerceIn(0, 5))
+        // Return to the existing Engine screen instance; do not recreate the browser Activity.
+        startActivity(Intent(this, EngineAnalysisActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        intent?.action = null
+        intent?.removeExtra(EXTRA_ENGINE_CAPTURE_REQUEST_ID)
     }
 
     override fun onPause() {
@@ -968,6 +1020,8 @@ class MainActivity : Activity() {
     companion object {
         const val ACTION_ENGINE_NAVIGATE = "com.trades84.botstockity.ENGINE_NAVIGATE"
         const val EXTRA_ENGINE_PAGE = "engine_navigation_page"
+        const val ACTION_ENGINE_CAPTURE_REQUEST = "com.trades84.botstockity.ENGINE_CAPTURE_REQUEST"
+        const val EXTRA_ENGINE_CAPTURE_REQUEST_ID = "engine_capture_request_id"
         private const val STOCKITY_START_URL = "https://stockity-mr.com/auth?invite_code=8a7c5dcebfbb153fe2789f292b8dccd1#SignUp"
     }
 }
