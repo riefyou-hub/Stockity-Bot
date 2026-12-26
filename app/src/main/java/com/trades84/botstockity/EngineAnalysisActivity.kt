@@ -183,16 +183,17 @@ class EngineAnalysisActivity : Activity() {
                 (parts[0].toInt() * 60 + parts[1].toInt()).let { Math.floorMod(60 - 30 - it, 60) }
             }
             // Hitung warna candle pada bitmap sebelum deteksi.
-            val sampleWidth = minOf(bitmap.width, 120)
-            val sampleHeight = minOf(bitmap.height, 100)
-            val sample = IntArray(sampleWidth * sampleHeight)
-            bitmap.getPixels(sample, 0, sampleWidth, 0, 0, sampleWidth, sampleHeight)
+            val sampleWidth = 120
+            val sampleHeight = 100
             var vividPixels = 0
             var greenPixels = 0
             var redPixels = 0
             val hsv = FloatArray(3)
-            for (pixel in sample) {
-                Color.colorToHSV(pixel, hsv)
+            // Sampling merata di seluruh bitmap, bukan hanya pojok kiri atas.
+            for (sy in 0 until sampleHeight) for (sx in 0 until sampleWidth) {
+                val x = (sx * (bitmap.width - 1) / (sampleWidth - 1)).coerceIn(0, bitmap.width - 1)
+                val y = (sy * (bitmap.height - 1) / (sampleHeight - 1)).coerceIn(0, bitmap.height - 1)
+                Color.colorToHSV(bitmap.getPixel(x, y), hsv)
                 if (hsv[1] >= 0.12f && hsv[2] >= 0.16f) {
                     if (hsv[0] in 75f..165f) { greenPixels++; vividPixels++ }
                     else if (hsv[0] <= 22f || hsv[0] >= 338f) { redPixels++; vividPixels++ }
