@@ -314,7 +314,7 @@ class EngineAnalysisActivity : Activity() {
         val resultHeading = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            addView(text("HASIL ANALISIS", 10, Color.rgb(49, 211, 224), true),
+            addView(text("HASIL ANALISIS", 9, Color.rgb(49, 211, 224), true).apply { setPadding(0, 0, 0, 0) },
                 LinearLayout.LayoutParams(0, -2, 1f))
             addView(signalSummaryView)
         }
@@ -323,7 +323,7 @@ class EngineAnalysisActivity : Activity() {
             setPadding(0, 0, 0, 0)
         }
         resultPanel.addView(marketSummaryView)
-        scoreSummaryView = text("BUY --%  •  SELL --%", 8, 0xffaabbd0.toInt()).apply {
+        scoreSummaryView = text("BUY --%  •  SELL --%", 7, 0xffaabbd0.toInt()).apply {
             setPadding(0, 0, 0, 0)
         }
         resultPanel.addView(scoreSummaryView)
@@ -362,7 +362,7 @@ class EngineAnalysisActivity : Activity() {
             resultScroll.visibility = if (expanded) android.view.View.VISIBLE else android.view.View.GONE
             technicalToggle.text = if (expanded) "SEMBUNYIKAN DETAIL  ▴" else "DETAIL TEKNIS  ▾"
             resultPanel.layoutParams = resultPanel.layoutParams.apply {
-                height = if (expanded) (resources.displayMetrics.heightPixels * 0.42f).toInt() else dp(100)
+                height = if (expanded) (resources.displayMetrics.heightPixels * 0.42f).toInt() else dp(86)
                 (this as? LinearLayout.LayoutParams)?.weight = 0f
             }
             resultPanel.requestLayout()
@@ -391,7 +391,7 @@ class EngineAnalysisActivity : Activity() {
             renderCompactResult(savedSignal, prefs.getFloat("last_score", 0f).toDouble(),
                 prefs.getFloat("last_buy", 0f).toDouble(), prefs.getFloat("last_sell", 0f).toDouble(), savedStrengths)
         }
-        root.addView(resultPanel, LinearLayout.LayoutParams(-1, dp(100)).apply {
+        root.addView(resultPanel, LinearLayout.LayoutParams(-1, dp(86)).apply {
             topMargin = dp(2)
             bottomMargin = dp(4)
         })
@@ -672,7 +672,7 @@ class EngineAnalysisActivity : Activity() {
                         "Candlestick" -> "Candle"
                         else -> item.key
                     }
-                    val chip = text("$shortName  $direction", 8, tint, true).apply {
+                    val chip = text("$shortName  $direction", 7, tint, true).apply {
                         gravity = Gravity.CENTER
                         setPadding(dp(1), dp(1), dp(1), dp(1))
                         background = android.graphics.drawable.GradientDrawable().apply {
@@ -681,10 +681,10 @@ class EngineAnalysisActivity : Activity() {
                             setStroke(dp(1), Color.argb(95, Color.red(tint), Color.green(tint), Color.blue(tint)))
                         }
                     }
-                    row.addView(chip, LinearLayout.LayoutParams(0, dp(21), 1f).apply {
+                    row.addView(chip, LinearLayout.LayoutParams(0, dp(17), 1f).apply {
                         if (column > 0) leftMargin = dp(3)
                         if (column < 2) rightMargin = dp(3)
-                        bottomMargin = dp(3)
+                        bottomMargin = dp(1)
                     })
                 }
             }
