@@ -90,73 +90,75 @@ object EngineWebViewCapture {
                 }
             }
 
-            // Canvas Stockity dirender melalui hardware acceleration. webView.draw(Canvas)
-            // dapat menghasilkan bitmap kosong untuk canvas/WebGL; PixelCopy membaca buffer
-            // Window MainActivity yang tetap hidup di belakang halaman Engine.
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                // PixelCopy Window harus dibaca dalam koordinat window yang konsisten.
-                // Sebelumnya sourceRect langsung memakai ukuran/posisi WebView; pada beberapa
-                // perangkat hasil crop bergeser sehingga ROI hanya melihat area bawah layar.
-                // Ambil seluruh buffer window dahulu, lalu crop WebView menggunakan koordinat
-                // yang sama (getLocationInWindow) agar chart tidak tertukar dengan kontrol bawah.
-                val decor = activity.window.decorView
-                val windowWidth = decor.width
-                val windowHeight = decor.height
+            // Samakan pemetaan koordinat dengan InternalWebViewCapture yang sudah
+            // dipakai panel produksi. getLocationInWindow() bukan koordinat lokal decor:
+            // kurangi posisi decor sebelum membentuk sourceRect PixelCopy.
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+                deliver(null, "PixelCopy memerlukan Android 8.0 atau lebih baru")
+                return@post
+            }
+            try {
                 val location = IntArray(2)
                 webView.getLocationInWindow(location)
-                try {
-                    if (windowWidth <= 0 || windowHeight <= 0) {
-                        throw IllegalStateException("Ukuran window tidak valid: ${windowWidth}x${windowHeight}")
+                val viewLeft = location[0]
+                val viewTop = location[1]
+                val viewWidth = webView.width
+                val viewHeight = webView.height
+                var visibleHeight = viewHeight
+
+                val nav = current.bottomNavigation?.get()
+                if (nav != null && nav.visibility == View.VISIBLE &&
+                    nav.isAttachedToWindow && nav.width > 0 && nav.height > 0) {
+                    val navLocation = IntArray(2)
+                    nav.getLocationInWindow(navLocation)
+                    val navLeft = navLocation[0]
+                    val navTop = navLocation[1]
+                    val navRight = navLeft + nav.width
+                    val navBottom = navTop + nav.height
+                    val overlapsHorizontally = navLeft < viewLeft + viewWidth && navRight > viewLeft
+                    val overlapsVertically = navTop < viewTop + viewHeight && navBottom > viewTop
+                    val coversWebViewBottom = navBottom >= viewTop + viewHeight - 2
+                    if (overlapsHorizontally && overlapsVertically && coversWebViewBottom) {
+                        visibleHeight = (navTop - viewTop).coerceIn(1, viewHeight)
                     }
-                    val windowBitmap = Bitmap.createBitmap(windowWidth, windowHeight, Bitmap.Config.ARGB_8888)
-                    val windowRect = Rect(0, 0, windowWidth, windowHeight)
-                    PixelCopy.request(activity.window, windowRect, windowBitmap, { result ->
-                        if (result == PixelCopy.SUCCESS) {
-                            val cropRect = Rect(location[0], location[1],
-                                location[0] + width, location[1] + height)
-                            val clipped = Rect(cropRect)
-                            if (clipped.intersect(0, 0, windowBitmap.width, windowBitmap.height) &&
-                                clipped.width() > 0 && clipped.height() > 0) {
-                                try {
-                                    val cropped = Bitmap.createBitmap(windowBitmap, clipped.left, clipped.top,
-                                        clipped.width(), clipped.height())
-                                    windowBitmap.recycle()
-                                    deliver(cropped, null)
-                                } catch (error: Exception) {
-                                    windowBitmap.recycle()
-                                    deliver(null, "Crop WebView dari PixelCopy gagal: ${error.message}")
-                                }
-                            } else {
-                                windowBitmap.recycle()
-                                deliver(null, "Posisi WebView di luar buffer window: ${cropRect}")
-                            }
-                        } else {
-                            windowBitmap.recycle()
-                            try {
-                                val fallback = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-                                webView.draw(Canvas(fallback))
-                                deliver(fallback, null)
-                            } catch (error: Exception) {
-                                deliver(null, "PixelCopy gagal ($result), fallback gagal: ${error.message}")
-                            }
+                }
+
+                val decor = activity.window.decorView
+                val decorLocation = IntArray(2)
+                decor.getLocationInWindow(decorLocation)
+                val leftInWindow = (viewLeft - decorLocation[0]).coerceAtLeast(0)
+                val topInWindow = (viewTop - decorLocation[1]).coerceAtLeast(0)
+                val rightInWindow = (leftInWindow + viewWidth).coerceAtMost(decor.width)
+                val bottomInWindow = (topInWindow + visibleHeight).coerceAtMost(decor.height)
+                val sourceRect = Rect(leftInWindow, topInWindow, rightInWindow, bottomInWindow)
+
+                if (sourceRect.width() < 200 || sourceRect.height() < 200) {
+                    deliver(null, "Area WebView Engine yang dapat ditangkap terlalu kecil: $sourceRect")
+                    return@post
+                }
+
+                val bitmap = Bitmap.createBitmap(
+                    sourceRect.width(), sourceRect.height(), Bitmap.Config.ARGB_8888
+                )
+                PixelCopy.request(activity.window, sourceRect, bitmap, { result ->
+                    if (result == PixelCopy.SUCCESS) {
+                        inFlight.set(false)
+                        callback(EngineWebViewFrame(bitmap, viewWidth, viewHeight,
+                            sourceRect.height(), SystemClock.elapsedRealtime() - startedAt), null)
+                    } else {
+                        bitmap.recycle()
+                        val reason = when (result) {
+                            PixelCopy.ERROR_TIMEOUT -> "PixelCopy timeout"
+                            PixelCopy.ERROR_SOURCE_NO_DATA -> "PixelCopy belum menerima frame WebView"
+                            PixelCopy.ERROR_SOURCE_INVALID -> "Sumber Window PixelCopy tidak valid"
+                            PixelCopy.ERROR_DESTINATION_INVALID -> "Bitmap tujuan PixelCopy tidak valid"
+                            else -> "PixelCopy gagal (kode $result)"
                         }
-                    }, mainHandler)
-                } catch (error: Exception) {
-                    try {
-                        val fallback = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-                        webView.draw(Canvas(fallback))
-                        deliver(fallback, null)
-                    } catch (fallbackError: Exception) {
-                        deliver(null, "Capture Engine gagal: ${fallbackError.message ?: error.message}")
+                        deliver(null, reason)
                     }
-                }
-            } else {
-                try {
-                    webView.draw(Canvas(output))
-                    deliver(output, null)
-                } catch (error: Exception) {
-                    deliver(null, "Render WebView Engine gagal: ${error.message}")
-                }
+                }, mainHandler)
+            } catch (error: Exception) {
+                deliver(null, "PixelCopy Engine gagal: ${error.message ?: error.javaClass.simpleName}")
             }
         }
     }
