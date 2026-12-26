@@ -172,16 +172,45 @@ class EngineAnalysisActivity : Activity() {
         if (busy) return
         busy = true
         scanButton.isEnabled = false
-        status.text = "Meminta capture PixelCopy dari tab Stockity..."
-        // Capture directly from the already-attached Stockity WebView host.
-        // Do not launch MainActivity or switch tabs: its window remains the PixelCopy source
-        // while EngineAnalysisActivity stays in the foreground.
-        EngineWebViewCapture.request { frame, failure ->
-            if (frame == null) {
-                finishScan("GAGAL CAPTURE: " + (failure ?: "capture tidak berhasil"))
-                return@request
+        status.text = "Meminta frame chart dari browser Stockity yang sama..."
+        val requestId = EngineCaptureCoordinator.begin { result ->
+            val bitmap = result.bitmap
+            if (bitmap == null) {
+                finishScan("GAGAL CAPTURE: " + (result.failure ?: "MainActivity tidak mengirim bitmap") +
+                    if (result.diagnostics.isBlank()) "" else "\\n" + result.diagnostics)
+            } else {
+                val frame = EngineWebViewFrame(
+                    bitmap = bitmap,
+                    webViewWidth = bitmap.width,
+                    webViewHeight = bitmap.height,
+                    capturedHeight = bitmap.height,
+                    elapsedMs = 0L,
+                    method = "PixelCopy via MainActivity/InternalWebViewCapture",
+                    webViewAttached = true,
+                    webViewVisible = true,
+                    webViewX = 0,
+                    webViewY = 0,
+                    layerType = android.view.View.LAYER_TYPE_HARDWARE,
+                    hardwareAccelerated = true,
+                    activityResumed = true,
+                    diagnosticSnapshot = result.diagnostics
+                )
+                processCapturedFrame(frame)
             }
-            processCapturedFrame(frame)
+        }
+        if (requestId == null) {
+            finishScan("GAGAL CAPTURE: permintaan Engine lain masih aktif")
+            return
+        }
+        try {
+            startActivity(Intent(this, MainActivity::class.java).apply {
+                action = MainActivity.ACTION_ENGINE_CAPTURE_REQUEST
+                putExtra(MainActivity.EXTRA_ENGINE_CAPTURE_REQUEST_ID, requestId)
+                addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            })
+        } catch (error: Exception) {
+            EngineCaptureCoordinator.cancel(requestId,
+                "Tidak dapat mengaktifkan browser Stockity: ${error.message ?: error.javaClass.simpleName}")
         }
     }
 
