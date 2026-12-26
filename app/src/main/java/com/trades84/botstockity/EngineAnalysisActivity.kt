@@ -45,6 +45,8 @@ class EngineAnalysisActivity : Activity() {
     private var busy = false
     private var scanBoxWidthFraction = 0.84f
     private var scanBoxHeightFraction = 0.56f
+    private var scanBoxOffsetXFraction = 0f
+    private var scanBoxOffsetYFraction = 0f
     private var resultPanelExpanded = false
     private val prefs by lazy { getSharedPreferences("engine_analysis_state", MODE_PRIVATE) }
 
@@ -123,10 +125,12 @@ class EngineAnalysisActivity : Activity() {
                 super.onDraw(canvas)
                 val boxWidth = width * scanBoxWidthFraction
                 val boxHeight = height * scanBoxHeightFraction
-                val left = (width - boxWidth) / 2f
-                val right = left + boxWidth
-                val top = (height - boxHeight) / 2f
-                val bottom = top + boxHeight
+                val centerX = width / 2f + width * scanBoxOffsetXFraction
+                val centerY = height / 2f + height * scanBoxOffsetYFraction
+                val left = centerX - boxWidth / 2f
+                val right = centerX + boxWidth / 2f
+                val top = centerY - boxHeight / 2f
+                val bottom = centerY + boxHeight / 2f
                 canvas.drawRoundRect(left, top, right, bottom, dp(14).toFloat(), dp(14).toFloat(), framePaint)
                 canvas.drawLine(left, (top + bottom) / 2f, right, (top + bottom) / 2f, linePaint)
                 // Handle di sudut kanan bawah untuk mengubah lebar dan tinggi kotak scan.
@@ -139,35 +143,61 @@ class EngineAnalysisActivity : Activity() {
             var startY = 0f
             var startWidth = scanBoxWidthFraction
             var startHeight = scanBoxHeightFraction
-            var resizing = false
+            var startOffsetX = scanBoxOffsetXFraction
+            var startOffsetY = scanBoxOffsetYFraction
+            var gesture = 0 // 0=none, 1=move box, 2=resize box
             setOnTouchListener { view, event ->
                 when (event.actionMasked) {
                     android.view.MotionEvent.ACTION_DOWN -> {
                         val boxWidth = width * scanBoxWidthFraction
                         val boxHeight = height * scanBoxHeightFraction
-                        val right = (width + boxWidth) / 2f
-                        val bottom = (height + boxHeight) / 2f
-                        resizing = event.x >= right - dp(34) && event.y >= bottom - dp(34)
-                        if (resizing) {
-                            startX = event.x; startY = event.y
-                            startWidth = scanBoxWidthFraction; startHeight = scanBoxHeightFraction
+                        val centerX = width / 2f + width * scanBoxOffsetXFraction
+                        val centerY = height / 2f + height * scanBoxOffsetYFraction
+                        val left = centerX - boxWidth / 2f
+                        val right = centerX + boxWidth / 2f
+                        val top = centerY - boxHeight / 2f
+                        val bottom = centerY + boxHeight / 2f
+                        gesture = when {
+                            event.x >= right - dp(38) && event.y >= bottom - dp(38) -> 2
+                            event.x in left..right && event.y in top..bottom -> 1
+                            else -> 0
+                        }
+                        if (gesture != 0) {
+                            startX = event.x
+                            startY = event.y
+                            startWidth = scanBoxWidthFraction
+                            startHeight = scanBoxHeightFraction
+                            startOffsetX = scanBoxOffsetXFraction
+                            startOffsetY = scanBoxOffsetYFraction
                             view.parent.requestDisallowInterceptTouchEvent(true)
                         }
-                        resizing
+                        gesture != 0
                     }
                     android.view.MotionEvent.ACTION_MOVE -> {
-                        if (!resizing) return@setOnTouchListener false
-                        scanBoxWidthFraction = (startWidth + 2f * (event.x - startX) / width.coerceAtLeast(1)).coerceIn(0.48f, 0.96f)
-                        scanBoxHeightFraction = (startHeight + 2f * (event.y - startY) / height.coerceAtLeast(1)).coerceIn(0.30f, 0.92f)
+                        when (gesture) {
+                            1 -> {
+                                val halfW = scanBoxWidthFraction / 2f
+                                val halfH = scanBoxHeightFraction / 2f
+                                scanBoxOffsetXFraction = (startOffsetX + (event.x - startX) / width.coerceAtLeast(1)).coerceIn(-0.5f + halfW, 0.5f - halfW)
+                                scanBoxOffsetYFraction = (startOffsetY + (event.y - startY) / height.coerceAtLeast(1)).coerceIn(-0.5f + halfH, 0.5f - halfH)
+                            }
+                            2 -> {
+                                scanBoxWidthFraction = (startWidth + 2f * (event.x - startX) / width.coerceAtLeast(1)).coerceIn(0.48f, 0.96f)
+                                scanBoxHeightFraction = (startHeight + 2f * (event.y - startY) / height.coerceAtLeast(1)).coerceIn(0.30f, 0.92f)
+                                scanBoxOffsetXFraction = scanBoxOffsetXFraction.coerceIn(-0.5f + scanBoxWidthFraction / 2f, 0.5f - scanBoxWidthFraction / 2f)
+                                scanBoxOffsetYFraction = scanBoxOffsetYFraction.coerceIn(-0.5f + scanBoxHeightFraction / 2f, 0.5f - scanBoxHeightFraction / 2f)
+                            }
+                            else -> return@setOnTouchListener false
+                        }
                         view.invalidate()
                         true
                     }
                     android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
-                        val wasResizing = resizing
-                        resizing = false
-                        wasResizing
+                        val handled = gesture != 0
+                        gesture = 0
+                        handled
                     }
-                    else -> resizing
+                    else -> gesture != 0
                 }
             }
         }
