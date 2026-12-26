@@ -306,18 +306,19 @@ class EngineAnalysisActivity : Activity() {
             gravity = Gravity.CENTER
             bottomMargin = dp(2)
         })
+        signalSummaryView = text("", 14, Color.WHITE, true).apply {
+            setPadding(0, 0, 0, 0)
+            gravity = Gravity.CENTER_VERTICAL
+            visibility = android.view.View.GONE
+        }
         val resultHeading = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             addView(text("HASIL ANALISIS", 11, Color.rgb(49, 211, 224), true),
                 LinearLayout.LayoutParams(0, -2, 1f))
-            addView(text("6 FAKTOR", 9, 0xffaabbd0.toInt(), true))
+            addView(signalSummaryView)
         }
         resultPanel.addView(resultHeading)
-        signalSummaryView = text("", 15, Color.WHITE, true)
-        signalSummaryView.setPadding(0, dp(1), 0, 0)
-        signalSummaryView.visibility = android.view.View.GONE
-        resultPanel.addView(signalSummaryView)
         marketSummaryView = text("Market: $market  •  Payout: $payout", 9, 0xffd5e1ed.toInt()).apply {
             setPadding(0, 0, 0, 0)
         }
