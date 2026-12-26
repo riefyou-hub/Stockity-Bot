@@ -51,10 +51,30 @@ class EngineAnalysisActivity : Activity() {
     private var scanVisualState = "idle"
     private var scanVisualSignal = "WAIT"
     private var scanAnimationPhase = 0f
+    private var scanAnimationProgress = 0f
+    private var scanPendingVisualState: String? = null
+    private var scanPendingVisualSignal = "WAIT"
     private val scanAnimationTick = object : Runnable {
         override fun run() {
             if (scanVisualState != "scanning") return
-            scanAnimationPhase += 0.045f
+            // Satu lintasan linear dari atas ke bawah; tidak memakai sin() agar tidak bolak-balik.
+            scanAnimationProgress = (scanAnimationProgress + 16f / 1400f).coerceAtMost(1f)
+            scanAnimationPhase = scanAnimationProgress
+            if (scanAnimationProgress >= 1f) {
+                val completedState = scanPendingVisualState
+                if (completedState != null) {
+                    scanVisualState = completedState
+                    scanVisualSignal = scanPendingVisualSignal
+                    scanPendingVisualState = null
+                    busy = false
+                    scanButton.isEnabled = true
+                } else {
+                    // Garis berhenti di batas bawah sambil menunggu analisis selesai.
+                    scanVisualState = "scan_waiting"
+                }
+                scanGuideView?.invalidate()
+                return
+            }
             scanGuideView?.invalidate()
             handler.postDelayed(this, 16L)
         }
@@ -147,8 +167,8 @@ class EngineAnalysisActivity : Activity() {
                 val bottom = centerY + boxHeight / 2f
                 canvas.drawRoundRect(left, top, right, bottom, dp(14).toFloat(), dp(14).toFloat(), framePaint)
                 when (scanVisualState) {
-                    "scanning" -> {
-                        val travel = ((kotlin.math.sin(scanAnimationPhase.toDouble()) + 1.0) / 2.0).toFloat()
+                    "scanning", "scan_waiting" -> {
+                        val travel = scanAnimationProgress.coerceIn(0f, 1f)
                         val scanY = top + dp(18) + (bottom - top - dp(36)) * travel
                         canvas.drawLine(left + dp(2), scanY, right - dp(2), scanY, linePaint)
                     }
@@ -175,7 +195,8 @@ class EngineAnalysisActivity : Activity() {
                         canvas.drawArc(cx - radius * 1.08f, cy - radius * 1.08f, cx + radius * 1.08f, cy + radius * 1.08f,
                             if (isBuy) 205f else 25f, 125f, false, signalAccentPaint)
                         val arrow = android.graphics.Path().apply {
-                            val direction = if (isBuy) -1f else 1f
+                            // Ujung panah BUY berada di atas; ujung panah SELL berada di bawah.
+                            val direction = if (isBuy) 1f else -1f
                             val y = cy - radius * 0.08f
                             moveTo(cx - radius * 0.30f, y + direction * radius * 0.04f)
                             lineTo(cx, y - direction * radius * 0.25f)
@@ -399,6 +420,9 @@ class EngineAnalysisActivity : Activity() {
         scanVisualState = "scanning"
         scanVisualSignal = "WAIT"
         scanAnimationPhase = 0f
+        scanAnimationProgress = 0f
+        scanPendingVisualState = null
+        scanPendingVisualSignal = "WAIT"
         handler.removeCallbacks(scanAnimationTick)
         handler.post(scanAnimationTick)
         scanGuideView?.invalidate()
@@ -528,10 +552,18 @@ class EngineAnalysisActivity : Activity() {
                 (60 - age).coerceIn(0, 59), Stage6Engine.DEFAULT_SCORE_DIFFERENCE_POINTS,
                 Stage6Engine.MIN_BUY_SECONDS)
             if (market == "--" || payout == "--") decision = decision.copy(signal = "WAIT", waitReason = "Market/payout belum terbaca")
-            scanVisualState = if (decision.signal == "BUY" || decision.signal == "SELL") "signal" else "neutral"
-            scanVisualSignal = decision.signal
-            scanAnimationPhase = 0f
-            handler.removeCallbacks(scanAnimationTick)
+            val completedVisualState = if (decision.signal == "BUY" || decision.signal == "SELL") "signal" else "neutral"
+            if (scanAnimationProgress >= 1f || scanVisualState == "scan_waiting") {
+                scanVisualState = completedVisualState
+                scanVisualSignal = decision.signal
+                scanPendingVisualState = null
+                scanAnimationPhase = 0f
+                handler.removeCallbacks(scanAnimationTick)
+            } else {
+                // Hasil sudah siap, tetapi hologram baru muncul setelah garis mencapai bawah.
+                scanPendingVisualState = completedVisualState
+                scanPendingVisualSignal = decision.signal
+            }
             scanGuideView?.invalidate()
             val report = buildString {
                 append("HASIL: ${decision.signal}\n")
@@ -611,11 +643,17 @@ class EngineAnalysisActivity : Activity() {
 
     private fun finishScan(message: String) {
         handler.post {
-            busy = false
-            handler.removeCallbacks(scanAnimationTick)
-            if (scanVisualState == "scanning") scanVisualState = "idle"
+            if (scanPendingVisualState == null) {
+                busy = false
+                handler.removeCallbacks(scanAnimationTick)
+                if (scanVisualState == "scanning" || scanVisualState == "scan_waiting") scanVisualState = "idle"
+                scanButton.isEnabled = true
+            } else {
+                // Pertahankan animasi sampai garis selesai turun, lalu tampilkan sinyal.
+                busy = true
+                scanButton.isEnabled = false
+            }
             scanGuideView?.invalidate()
-            scanButton.isEnabled = true
             status.text = message
         }
     }
