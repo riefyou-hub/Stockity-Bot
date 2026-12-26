@@ -24,13 +24,18 @@ data class EngineWebViewFrame(
 )
 
 object EngineWebViewCapture {
-    private data class Host(val activity: WeakReference<Activity>, val webView: WeakReference<WebView>)
+    private data class Host(
+        val activity: WeakReference<Activity>,
+        val webView: WeakReference<WebView>,
+        val bottomNavigation: WeakReference<View>?
+    )
     private val mainHandler = Handler(Looper.getMainLooper())
     private val inFlight = AtomicBoolean(false)
     @Volatile private var host: Host? = null
 
     fun attach(activity: Activity, webView: WebView, bottomNavigation: View?) {
-        host = Host(WeakReference(activity), WeakReference(webView))
+        host = Host(WeakReference(activity), WeakReference(webView),
+            bottomNavigation?.let { WeakReference(it) })
     }
 
     fun detach(activity: Activity) {
