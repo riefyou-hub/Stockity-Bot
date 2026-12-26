@@ -56,7 +56,7 @@ class EngineAnalysisActivity : Activity() {
                 InternalMarketActions.ACTION_MARKET -> {
                     market = intent.getStringExtra("market") ?: market
                     payout = intent.getStringExtra("payout") ?: payout
-                    marketView.text = "$market  •  PAYOUT $payout"
+                    marketView.text = "▥  $market"
                     readerStatus = "Market terbaca melalui " + (intent.getStringExtra("reader_source") ?: "reader")
                     status.text = readerStatus
                 }
@@ -82,12 +82,40 @@ class EngineAnalysisActivity : Activity() {
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10), dp(9), dp(10), dp(9))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xf20c1728.toInt())
+                cornerRadius = dp(15).toFloat()
+                setStroke(dp(1), Color.rgb(31, 83, 111))
+            }
         }
-        header.addView(text("ENGINE ANALISIS", 20, Color.rgb(35,205,220), true),
-            LinearLayout.LayoutParams(0, -2, 1f))
-        header.addView(text("Build Engine: 4652dc5", 9, 0xff9baabe.toInt()))
+        val aiMark = text("AI", 18, Color.WHITE, true).apply {
+            gravity = Gravity.CENTER
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xff102b43.toInt())
+                cornerRadius = dp(12).toFloat()
+                setStroke(dp(2), Color.rgb(0, 205, 230))
+            }
+        }
+        header.addView(aiMark, LinearLayout.LayoutParams(dp(42), dp(42)).apply { rightMargin = dp(10) })
+        val titleBlock = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(text("ENGINE ANALYSIS", 18, Color.WHITE, true))
+            addView(text("Analisis Chart • Deteksi Candle • 6 Faktor", 9, 0xffaabbd0.toInt()))
+        }
+        header.addView(titleBlock, LinearLayout.LayoutParams(0, -2, 1f))
+        val readyPill = text("●  ENGINE SIAP", 10, Color.rgb(105, 255, 145), true).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(9), dp(8), dp(9), dp(8))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xff102b25.toInt())
+                cornerRadius = dp(22).toFloat()
+                setStroke(dp(1), Color.rgb(60, 190, 100))
+            }
+        }
+        header.addView(readyPill)
         root.addView(header)
-        root.addView(text("Pemindaian mandiri • Browser Stockity yang sama", 10, 0xff9baabe.toInt()))
+        root.addView(text("Build Engine: 4652dc5", 9, 0xff9baabe.toInt()))
 
         val marketPrefs = getSharedPreferences("engine_market_state", MODE_PRIVATE)
         market = marketPrefs.getString("market", "--") ?: "--"
@@ -96,11 +124,33 @@ class EngineAnalysisActivity : Activity() {
         if (lastReadAt > 0L && System.currentTimeMillis() - lastReadAt < 15000L) {
             readerStatus = "Market tersimpan dari pembacaan terbaru"
         }
-        marketView = text("$market  •  PAYOUT $payout", 13, Color.WHITE, true)
-        marketView.setPadding(0, dp(5), 0, dp(3))
-        root.addView(marketView)
+        val marketStrip = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(7), dp(12), dp(7))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xe9152639.toInt())
+                cornerRadius = dp(13).toFloat()
+                setStroke(dp(1), Color.rgb(54, 105, 137))
+            }
+        }
+        marketView = text("▥  $market", 13, Color.WHITE, true)
+        marketStrip.addView(marketView, LinearLayout.LayoutParams(0, -2, 1.2f))
+        val payoutView = text("PAYOUT\n$payout", 11, Color.rgb(255, 226, 80), true).apply {
+            gravity = Gravity.CENTER
+        }
+        marketStrip.addView(payoutView, LinearLayout.LayoutParams(0, -2, 0.65f))
+        val sourceView = text("▣  Browser (Stockity)  ▾", 10, Color.WHITE, true).apply {
+            gravity = Gravity.CENTER
+        }
+        marketStrip.addView(sourceView, LinearLayout.LayoutParams(0, -2, 1f))
+        root.addView(marketStrip, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(7)
+            bottomMargin = dp(3)
+        })
 
-        status = text(readerStatus, 10, 0xff9baabe.toInt())
+        status = text(readerStatus, 9, 0xffaabbd0.toInt())
+        status.setPadding(dp(5), dp(2), dp(5), dp(2))
         root.addView(status)
 
         // Area ini transparan: chart tetap berasal dari WebView Stockity yang sudah ada.
