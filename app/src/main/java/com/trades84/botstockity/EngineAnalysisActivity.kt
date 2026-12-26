@@ -237,6 +237,10 @@ class EngineAnalysisActivity : Activity() {
             // Read-only comparison on the identical bitmap; do not modify the Internal detector.
             val internalDetection = CandleDetector.detect(bitmap, timer ?: "", null, null, "engine-capture-compare", 60, age, true)
             val detection = if (engineDetection.candles.isEmpty() && internalDetection.candles.isNotEmpty()) internalDetection else engineDetection
+            if (detection.candles.isEmpty()) {
+                finishScan("GAGAL DETEKSI: piksel chart tertangkap, tetapi kedua detektor belum menemukan candle. Tidak ada sinyal WAIT 50/50 yang dibuat.")
+                return
+            }
             val factorCandles = detection.candles.filterNot { it.clippedTop || it.clippedBottom }
             val analysis = EngineMarketAnalysis.evaluate(
                 factorCandles, timer != null, timer ?: "",
