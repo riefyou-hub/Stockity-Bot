@@ -95,6 +95,11 @@ class InternalOverlayService : Service() {
     private var lastCaptureFile = "—"
     private var scanInProgress = false
     private var scanButtonView: View? = null
+    private var manualScanBubble: TextView? = null
+    private var manualScanBubbleParams: WindowManager.LayoutParams? = null
+    private var manualScanRingAnimator: android.animation.ValueAnimator? = null
+    private var manualScanRingSweep = 0f
+    private var scanUiFinishWaitingForRing = false
     private var scanButtonPulseAnimator: android.animation.ObjectAnimator? = null
     private var lastAutoScanAttemptAt = 0L
     private var signalToneGenerator: ToneGenerator? = null
@@ -365,7 +370,8 @@ class InternalOverlayService : Service() {
     private var lastTimerReadableAtScan = false
     private var lastBuyTimerArgument = "tidak terbaca"
     private var lastExpiryTimerArgument = "tidak terbaca"
-    private lateinit var handler: Handler
+    // Eager main-thread Handler: scan timeout callbacks must never depend on lazy init.
+    private val handler: Handler = Handler(android.os.Looper.getMainLooper())
     private var lastRenderedCountdown = ""
     // Countdown UI dipisahkan dari pekerjaan timer/Auto Scan agar refresh berat
     // tidak menggeser pembaruan angka di panel mini.
@@ -486,9 +492,9 @@ class InternalOverlayService : Service() {
 
     private fun setHostVisible(visible: Boolean) {
         hostVisible = visible
-        val currentPanel = panel ?: return
+        val currentPanel = panel
         if (!visible) {
-            if (panelAttached) {
+            if (currentPanel != null && panelAttached) {
                 try {
                     // Remove the actual overlay window now; GONE can still leave it
                     // composited over Home/Recents during the transition.
@@ -499,9 +505,11 @@ class InternalOverlayService : Service() {
                     panelAttached = false
                 }
             }
+            // The floating shortcut follows the same visibility lifecycle as INTERNAL.
+            ensureManualScanBubble()
             return
         }
-        if (!panelAttached && Settings.canDrawOverlays(this)) {
+        if (currentPanel != null && !panelAttached && Settings.canDrawOverlays(this)) {
             val params = panelLayoutParams ?: (currentPanel.layoutParams as? WindowManager.LayoutParams)
             if (params != null) {
                 try {
@@ -513,13 +521,13 @@ class InternalOverlayService : Service() {
                 }
             }
         }
+        ensureManualScanBubble()
     }
 
     override fun onCreate() {
         super.onCreate()
         activeInstance = this
         isRunning = true
-        handler = Handler(mainLooper)
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
         loadCumulativeStats()
         restorePendingSignal()
@@ -854,7 +862,7 @@ class InternalOverlayService : Service() {
                         else -> "terbaca dari node aksesibilitas sumbu kanan: $lastScanPriceText"
                     }
                     stopScanButtonPulse()
-                    isEnabled = false; scanInProgress = true; label.text = "MEMINDAI..."; progress.visibility = View.VISIBLE
+                    isEnabled = false; scanInProgress = true; startManualScanRing(); label.text = "MEMINDAI..."; progress.visibility = View.VISIBLE
                     val target = panel
                     if (target == null) {
                         captureResultText = "GAGAL: panel internal tidak tersedia"; captureBitmap = null
@@ -868,6 +876,7 @@ class InternalOverlayService : Service() {
                     val hiddenAt = SystemClock.elapsedRealtime()
                     var hiddenMsAtReattach = 0L
                     var capturedWebViewHeight = 0
+                    val scanHandler = Handler(android.os.Looper.getMainLooper())
                     val completed = AtomicBoolean(false)
                     val panelRestored = AtomicBoolean(true)
                     lateinit var timeout: Runnable
@@ -880,8 +889,8 @@ class InternalOverlayService : Service() {
                             bitmap?.takeUnless { it.isRecycled }?.recycle()
                             return
                         }
-                        handler.removeCallbacks(timeout)
-                        handler.removeCallbacks(processingTimeout)
+                        scanHandler.removeCallbacks(timeout)
+                        scanHandler.removeCallbacks(processingTimeout)
                         restorePanel()
                         val hiddenMs = if (useWindowCapture) 0L else if (hiddenMsAtReattach >= 0L) hiddenMsAtReattach else SystemClock.elapsedRealtime() - hiddenAt
                         var factorMs = 0L
@@ -1108,13 +1117,13 @@ class InternalOverlayService : Service() {
                     processingTimeout = Runnable {
                         finishCapture(null, "Pemrosesan bitmap internal melewati batas waktu", SystemClock.elapsedRealtime() - scanStartedAt)
                     }
-                    handler.postDelayed(timeout, 8000L)
+                    scanHandler.postDelayed(timeout, 8000L)
                     try {
                         InternalWebViewCapture.request { frame, failure ->
-                            handler.post {
+                            scanHandler.post {
                                 if (frame != null) {
                                     capturedWebViewHeight = frame.webViewHeight
-                                    handler.removeCallbacks(timeout)
+                                    scanHandler.removeCallbacks(timeout)
                                     handler.postDelayed(processingTimeout, 12000L)
                                     finishCapture(frame.bitmap, null, frame.elapsedMs)
                                 } else {
@@ -1261,9 +1270,17 @@ class InternalOverlayService : Service() {
                 .putBoolean("mini_panel_default_inset_migrated_v292", true)
                 .apply()
         }
-        // Reserve the Stockity wallet shortcut zone (~100dp) plus a 4dp safety margin.
-        val compactWidth = (resources.displayMetrics.widthPixels - dp(104)).coerceAtLeast(dp(120))
-        val compactX = prefs.getInt("x", dp(7)).coerceIn(0, (resources.displayMetrics.widthPixels - compactWidth).coerceAtLeast(0))
+        // Extend the mini panel across the top row so it also covers the Deposit button.
+        // Keep a slim, symmetric screen inset; the old 104dp wallet/deposit reserve is removed.
+        if (!prefs.getBoolean("mini_panel_cover_deposit_migrated_v300", false)) {
+            prefs.edit()
+                .putInt("x", dp(7))
+                .putBoolean("mini_panel_cover_deposit_migrated_v300", true)
+                .apply()
+        }
+        val screenWidth = resources.displayMetrics.widthPixels
+        val compactX = prefs.getInt("x", dp(7)).coerceIn(0, dp(7))
+        val compactWidth = (screenWidth - compactX - dp(7)).coerceAtLeast(dp(120))
         val params = WindowManager.LayoutParams(
             if (expanded) WindowManager.LayoutParams.MATCH_PARENT else compactWidth,
             if (expanded) WindowManager.LayoutParams.MATCH_PARENT else dp(60),
@@ -1283,7 +1300,191 @@ class InternalOverlayService : Service() {
             panelAttached = false
         }
         if (!expanded) root.post { alignMiniPanelToChartLine() }
+        ensureManualScanBubble()
         restoreLastScanDisplay()
+    }
+
+
+    /**
+     * Floating manual-scan shortcut for the INTERNAL reader.
+     * It delegates to the existing SCAN button so capture, validation,
+     * analysis, and result handling remain on the established pipeline.
+     */
+    private fun ensureManualScanBubble() {
+        if (!Settings.canDrawOverlays(this) || !hostVisible) {
+            manualScanBubble?.let { bubble ->
+                try { wm.removeViewImmediate(bubble) } catch (_: Exception) {}
+            }
+            manualScanBubble = null
+            manualScanBubbleParams = null
+            return
+        }
+        if (manualScanBubble?.isAttachedToWindow == true) return
+
+        val size = dp(56)
+        val bubble = object : TextView(this) {
+            private val ringPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                style = android.graphics.Paint.Style.STROKE
+                strokeWidth = dp(3).toFloat()
+                strokeCap = android.graphics.Paint.Cap.ROUND
+                color = Color.rgb(65, 255, 132)
+                setShadowLayer(dp(5).toFloat(), 0f, 0f, Color.rgb(0, 255, 100))
+            }
+            override fun onDraw(canvas: android.graphics.Canvas) {
+                super.onDraw(canvas)
+                if (scanInProgress) {
+                    val inset = dp(3).toFloat()
+                    val bounds = android.graphics.RectF(inset, inset, width - inset, height - inset)
+                    canvas.drawArc(bounds, -90f, manualScanRingSweep.coerceIn(0f, 360f), false, ringPaint)
+                }
+            }
+        }.apply {
+            text = "◎"
+            textSize = 29f
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            setTextColor(Color.WHITE)
+            elevation = dp(8).toFloat()
+            contentDescription = "SCAN MANUAL INTERNAL"
+            val shape = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.rgb(0, 35, 43), Color.rgb(0, 65, 54))
+            ).apply {
+                shape = GradientDrawable.OVAL
+                setStroke(dp(1), Color.rgb(0, 150, 105))
+            }
+            background = RippleDrawable(
+                ColorStateList.valueOf(Color.argb(85, 255, 255, 255)),
+                shape,
+                null
+            )
+            setOnClickListener {
+                if (scanInProgress) return@setOnClickListener
+                val action = scanButtonView
+                if (action == null) {
+                    // On a fresh mini-panel launch the full-screen SCAN view has not
+                    // been constructed yet. Build its existing click pipeline once,
+                    // then return to mini mode before invoking it. The capture still
+                    // targets the Activity/WebView window, not this overlay panel.
+                    val returnToMini = !expanded
+                    expanded = true
+                    render()
+                    if (returnToMini) {
+                        expanded = false
+                        render()
+                    }
+                    val preparedAction = scanButtonView
+                    if (preparedAction == null) {
+                        Log.e("InternalManualScan", "Gagal menyiapkan pipeline SCAN Internal")
+                        android.widget.Toast.makeText(
+                            this@InternalOverlayService,
+                            "Pemicu scan Internal belum siap. Coba lagi.",
+                            android.widget.Toast.LENGTH_SHORT
+                        ).show()
+                    } else {
+                        preparedAction.performClick()
+                    }
+                } else {
+                    action.performClick()
+                }
+            }
+        }
+        val prefs = getSharedPreferences("internal_manual_scan_bubble", MODE_PRIVATE)
+        val screenW = resources.displayMetrics.widthPixels
+        val screenH = resources.displayMetrics.heightPixels
+        val params = WindowManager.LayoutParams(
+            size,
+            size,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = prefs.getInt("x", (screenW - size - dp(14)).coerceAtLeast(0))
+                .coerceIn(0, (screenW - size).coerceAtLeast(0))
+            y = prefs.getInt("y", (screenH * 0.56f).toInt())
+                .coerceIn(0, (screenH - size).coerceAtLeast(0))
+        }
+
+        val touchSlop = android.view.ViewConfiguration.get(this).scaledTouchSlop
+        var downRawX = 0f
+        var downRawY = 0f
+        var startX = 0
+        var startY = 0
+        var dragging = false
+        bubble.setOnTouchListener { view, event ->
+            when (event.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    downRawX = event.rawX
+                    downRawY = event.rawY
+                    startX = params.x
+                    startY = params.y
+                    dragging = false
+                    true
+                }
+                android.view.MotionEvent.ACTION_MOVE -> {
+                    val dx = (event.rawX - downRawX).toInt()
+                    val dy = (event.rawY - downRawY).toInt()
+                    if (kotlin.math.abs(dx) > touchSlop || kotlin.math.abs(dy) > touchSlop) dragging = true
+                    if (dragging) {
+                        params.x = (startX + dx).coerceIn(0, (screenW - view.width).coerceAtLeast(0))
+                        params.y = (startY + dy).coerceIn(0, (screenH - view.height).coerceAtLeast(0))
+                        try { wm.updateViewLayout(view, params) } catch (_: Exception) {}
+                    }
+                    true
+                }
+                android.view.MotionEvent.ACTION_UP -> {
+                    if (dragging) {
+                        prefs.edit().putInt("x", params.x).putInt("y", params.y).apply()
+                    } else {
+                        view.performClick()
+                    }
+                    true
+                }
+                android.view.MotionEvent.ACTION_CANCEL -> true
+                else -> false
+            }
+        }
+        try {
+            wm.addView(bubble, params)
+            manualScanBubble = bubble
+            manualScanBubbleParams = params
+        } catch (error: Exception) {
+            Log.w("InternalManualScan", "Gagal memasang tombol scan mengambang", error)
+        }
+    }
+
+    private fun startManualScanRing() {
+        manualScanRingAnimator?.cancel()
+        manualScanRingSweep = 0f
+        scanUiFinishWaitingForRing = false
+        manualScanRingAnimator = android.animation.ValueAnimator.ofFloat(0f, 360f).apply {
+            duration = 1500L
+            repeatCount = 0
+            interpolator = android.view.animation.LinearInterpolator()
+            addUpdateListener { animator ->
+                // Sweep grows from 12 o'clock clockwise: right, bottom, left, then back to top.
+                manualScanRingSweep = animator.animatedValue as Float
+                manualScanBubble?.invalidate()
+            }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    manualScanRingSweep = 360f
+                    manualScanBubble?.invalidate()
+                }
+            })
+            start()
+        }
+        manualScanBubble?.contentDescription = "SCAN MANUAL INTERNAL sedang memindai"
+    }
+
+    private fun stopManualScanRing() {
+        manualScanRingAnimator?.cancel()
+        manualScanRingAnimator = null
+        manualScanRingSweep = 0f
+        manualScanBubble?.contentDescription = "SCAN MANUAL INTERNAL"
+        manualScanBubble?.invalidate()
     }
 
     private fun alignMiniPanelToChartLine() {
@@ -2004,6 +2205,20 @@ class InternalOverlayService : Service() {
     }
 
     private fun finishScanUi(button: View, label: TextView, progress: ProgressBar, message: String) {
+        // Do not reveal the completed signal/result until the clockwise ring has closed.
+        val ringAnimator = manualScanRingAnimator
+        if (ringAnimator != null && ringAnimator.isRunning && manualScanRingSweep < 359.5f) {
+            if (!scanUiFinishWaitingForRing) {
+                scanUiFinishWaitingForRing = true
+                ringAnimator.addListener(object : android.animation.AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: android.animation.Animator) {
+                        scanUiFinishWaitingForRing = false
+                        finishScanUi(button, label, progress, message)
+                    }
+                })
+            }
+            return
+        }
         captureStatusView?.text = message
         status = message
         statusTextView?.text = message
@@ -2011,6 +2226,7 @@ class InternalOverlayService : Service() {
         label.text = "SCAN SEKARANG"
         button.isEnabled = true
         scanInProgress = false
+        stopManualScanRing()
         startScanButtonPulse(button)
     }
 
@@ -4718,6 +4934,11 @@ class InternalOverlayService : Service() {
             }
         }
         panel = null
+        manualScanBubble?.let { bubble -> try { wm.removeViewImmediate(bubble) } catch (_: Exception) {} }
+        manualScanRingAnimator?.cancel()
+        manualScanRingAnimator = null
+        manualScanBubble = null
+        manualScanBubbleParams = null
         panelLayoutParams = null
         handler.removeCallbacks(timerTick)
         handler.removeCallbacks(countdownTick)

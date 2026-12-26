@@ -222,6 +222,13 @@ class StockityWebViewReader(context: Context) {
             lastLoggedSummary = summary
         }
 
+        appContext.getSharedPreferences("engine_market_state", Context.MODE_PRIVATE).edit()
+            .putString("market", market)
+            .putString("payout", payout)
+            .putString("source", source)
+            .putLong("read_at", lastReadWallTime)
+            .apply()
+
         appContext.sendBroadcast(
             Intent(InternalMarketActions.ACTION_MARKET)
                 .setPackage(appContext.packageName)
