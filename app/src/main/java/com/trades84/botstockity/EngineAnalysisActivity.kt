@@ -75,14 +75,14 @@ class EngineAnalysisActivity : Activity() {
         window.navigationBarColor = Color.rgb(10, 17, 29)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(8), dp(12), dp(78))
+            setPadding(dp(12), dp(0), dp(12), dp(78))
             setBackgroundColor(Color.TRANSPARENT)
         }
 
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(10), dp(9), dp(10), dp(9))
+            setPadding(dp(10), dp(6), dp(10), dp(6))
             background = android.graphics.drawable.GradientDrawable().apply {
                 setColor(0xf20c1728.toInt())
                 cornerRadius = dp(15).toFloat()
@@ -97,16 +97,16 @@ class EngineAnalysisActivity : Activity() {
                 setStroke(dp(2), Color.rgb(0, 205, 230))
             }
         }
-        header.addView(aiMark, LinearLayout.LayoutParams(dp(42), dp(42)).apply { rightMargin = dp(10) })
+        header.addView(aiMark, LinearLayout.LayoutParams(dp(38), dp(38)).apply { rightMargin = dp(10) })
         val titleBlock = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            addView(text("ENGINE ANALYSIS", 18, Color.WHITE, true))
+            addView(text("ENGINE ANALYSIS", 17, Color.WHITE, true))
             addView(text("Analisis Chart • Deteksi Candle • 6 Faktor", 9, 0xffaabbd0.toInt()))
         }
         header.addView(titleBlock, LinearLayout.LayoutParams(0, -2, 1f))
         val readyPill = text("●  ENGINE SIAP", 10, Color.rgb(105, 255, 145), true).apply {
             gravity = Gravity.CENTER
-            setPadding(dp(9), dp(8), dp(9), dp(8))
+            setPadding(dp(8), dp(6), dp(8), dp(6))
             background = android.graphics.drawable.GradientDrawable().apply {
                 setColor(0xff102b25.toInt())
                 cornerRadius = dp(22).toFloat()
