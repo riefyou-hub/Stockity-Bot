@@ -23,8 +23,12 @@ object EngineCandleDetector {
         val right = (width * 0.77f).roundToInt().coerceIn(1, width)
         // Fallback mengikuti pane chart, bukan ROI lama 19%-64% yang memotong candle.
         // Nilai node (jika tersedia) sudah harus dalam koordinat bitmap.
-        val originalTop = (chartTopInput ?: (height * 0.18f).roundToInt()).coerceIn(0, height - 2)
-        val originalBottom = (chartBottomInput ?: (height * 0.72f).roundToInt()).coerceIn(originalTop + 1, height - 1)
+        // Engine WebView frame mencakup header dan kontrol transaksi. Gunakan pane chart
+        // yang terlihat pada layout Stockity; jangan menyimpulkan batas chart dari semua
+        // baris berwarna karena tombol BUY/SELL dan ikon header ikut berwarna.
+        val isEngineCapture = boundsSource.startsWith("engine")
+        val originalTop = (chartTopInput ?: (height * (if (isEngineCapture) 0.10f else 0.18f)).roundToInt()).coerceIn(0, height - 2)
+        val originalBottom = (chartBottomInput ?: (height * (if (isEngineCapture) 0.76f else 0.72f)).roundToInt()).coerceIn(originalTop + 1, height - 1)
         val pixels = IntArray(width * height)
         source.getPixels(pixels, 0, width, 0, 0, width, height)
         val rowHasColor = BooleanArray(height)
@@ -41,7 +45,10 @@ object EngineCandleDetector {
         }
         var top = originalTop
         var bottom = originalBottom
-        var expanded = true
+        // Auto-expand berbasis warna tidak aman untuk Engine: elemen UI di luar chart
+        // (header, tombol, navigasi) juga hijau/merah dan memperlebar ROI sampai kontrol.
+        // Jalur lama tetap dipertahankan untuk Internal/External.
+        var expanded = !isEngineCapture
         while (expanded) {
             expanded = false
             val topHit = if (top > 0) ((top - 30).coerceAtLeast(0) until top).filter { rowHasColor[it] }.minOrNull() else null
@@ -95,11 +102,11 @@ object EngineCandleDetector {
         // Internal/External tidak memakai boundsSource ini dan tidak terpengaruh.
         if (groups.size < minimumCandles.coerceAtLeast(2) && boundsSource == "engine-independent") {
             android.util.Log.w("CandleDetector",
-                "ROI Engine standar kurang: groups=${groups.size}, top=${top}, bottom=${bottom}, bitmap=${width}x${height}; retry ROI lebar")
+                "ROI Engine chart kurang: groups=${groups.size}, top=${top}, bottom=${bottom}, bitmap=${width}x${height}; retry ROI chart terkalibrasi")
             return detect(
                 source, buyTimer,
                 (height * 0.08f).roundToInt(),
-                (height * 0.88f).roundToInt(),
+                (height * 0.76f).roundToInt(),
                 "engine-expanded", candlePeriodSeconds, phoneCandleAgeSeconds,
                 internalFiltering, minimumCandles
             )
