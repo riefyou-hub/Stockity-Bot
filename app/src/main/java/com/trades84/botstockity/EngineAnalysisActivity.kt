@@ -289,7 +289,7 @@ class EngineAnalysisActivity : Activity() {
         // Data diagnostik lengkap tetap tersedia di bagian Detail Teknis.
         val resultPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(10), dp(4), dp(10), dp(4))
+            setPadding(dp(8), dp(2), dp(8), dp(2))
             background = android.graphics.drawable.GradientDrawable().apply {
                 setColor(0xe6101e30.toInt())
                 cornerRadius = dp(16).toFloat()
@@ -304,7 +304,7 @@ class EngineAnalysisActivity : Activity() {
         }
         resultPanel.addView(panelHandle, LinearLayout.LayoutParams(dp(48), dp(4)).apply {
             gravity = Gravity.CENTER
-            bottomMargin = dp(2)
+            bottomMargin = dp(1)
         })
         signalSummaryView = text("", 14, Color.WHITE, true).apply {
             setPadding(0, 0, 0, 0)
@@ -314,25 +314,25 @@ class EngineAnalysisActivity : Activity() {
         val resultHeading = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            addView(text("HASIL ANALISIS", 11, Color.rgb(49, 211, 224), true),
+            addView(text("HASIL ANALISIS", 10, Color.rgb(49, 211, 224), true),
                 LinearLayout.LayoutParams(0, -2, 1f))
             addView(signalSummaryView)
         }
         resultPanel.addView(resultHeading)
-        marketSummaryView = text("Market: $market  •  Payout: $payout", 9, 0xffd5e1ed.toInt()).apply {
+        marketSummaryView = text("Market: $market  •  Payout: $payout", 8, 0xffd5e1ed.toInt()).apply {
             setPadding(0, 0, 0, 0)
         }
         resultPanel.addView(marketSummaryView)
-        scoreSummaryView = text("BUY --%  •  SELL --%", 9, 0xffaabbd0.toInt()).apply {
+        scoreSummaryView = text("BUY --%  •  SELL --%", 8, 0xffaabbd0.toInt()).apply {
             setPadding(0, 0, 0, 0)
         }
         resultPanel.addView(scoreSummaryView)
         factorGrid = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(2), 0, 0)
+            setPadding(0, dp(1), 0, 0)
         }
         resultPanel.addView(factorGrid)
-        technicalToggle = text("DETAIL TEKNIS  ▾", 9, Color.rgb(49, 211, 224), true).apply {
+        technicalToggle = text("DETAIL  ▾", 8, Color.rgb(49, 211, 224), true).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(1), 0, 0)
         }
@@ -362,7 +362,7 @@ class EngineAnalysisActivity : Activity() {
             resultScroll.visibility = if (expanded) android.view.View.VISIBLE else android.view.View.GONE
             technicalToggle.text = if (expanded) "SEMBUNYIKAN DETAIL  ▴" else "DETAIL TEKNIS  ▾"
             resultPanel.layoutParams = resultPanel.layoutParams.apply {
-                height = if (expanded) (resources.displayMetrics.heightPixels * 0.42f).toInt() else dp(126)
+                height = if (expanded) (resources.displayMetrics.heightPixels * 0.42f).toInt() else dp(100)
                 (this as? LinearLayout.LayoutParams)?.weight = 0f
             }
             resultPanel.requestLayout()
@@ -391,7 +391,7 @@ class EngineAnalysisActivity : Activity() {
             renderCompactResult(savedSignal, prefs.getFloat("last_score", 0f).toDouble(),
                 prefs.getFloat("last_buy", 0f).toDouble(), prefs.getFloat("last_sell", 0f).toDouble(), savedStrengths)
         }
-        root.addView(resultPanel, LinearLayout.LayoutParams(-1, dp(126)).apply {
+        root.addView(resultPanel, LinearLayout.LayoutParams(-1, dp(100)).apply {
             topMargin = dp(2)
             bottomMargin = dp(4)
         })
@@ -653,7 +653,7 @@ class EngineAnalysisActivity : Activity() {
             for (column in 0..2) {
                 val item = entries.getOrNull(index + column)
                 if (item == null) {
-                    row.addView(android.view.View(this), LinearLayout.LayoutParams(0, dp(21), 1f))
+                    row.addView(android.view.View(this), LinearLayout.LayoutParams(0, dp(18), 1f))
                 } else {
                     val value = item.value
                     val direction = when {
