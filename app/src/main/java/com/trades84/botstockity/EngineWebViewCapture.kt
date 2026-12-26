@@ -28,7 +28,8 @@ data class EngineWebViewFrame(
     val webViewY: Int,
     val layerType: Int,
     val hardwareAccelerated: Boolean,
-    val activityResumed: Boolean
+    val activityResumed: Boolean,
+    val diagnosticSnapshot: String = ""
 )
 
 object EngineWebViewCapture {
