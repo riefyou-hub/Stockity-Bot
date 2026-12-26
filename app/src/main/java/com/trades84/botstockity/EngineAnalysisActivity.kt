@@ -294,7 +294,7 @@ class EngineAnalysisActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             setBackgroundColor(Color.TRANSPARENT)
-            val labels = listOf("BERANDA", "STOCKITY", "STRATEGI", "ENGINE", "RIWAYAT", "PENGATURAN")
+            val labels = listOf("BERANDA", "STOCKITY", "STRATEGI", "RIWAYAT", "PENGATURAN")
             labels.forEachIndexed { index, label ->
                 addView(android.view.View(this@EngineAnalysisActivity).apply {
                     contentDescription = label
@@ -304,7 +304,7 @@ class EngineAnalysisActivity : Activity() {
                         sendBroadcast(Intent(MainActivity.ACTION_ENGINE_NAVIGATE)
                             .setPackage(packageName)
                             .putExtra(MainActivity.EXTRA_ENGINE_PAGE, index))
-                        if (index != 3) finish()
+                        finish()
                     }
                 }, LinearLayout.LayoutParams(0, -1, 1f))
             }
