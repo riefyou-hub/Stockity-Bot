@@ -350,13 +350,13 @@ class EngineAnalysisActivity : Activity() {
             visibility = android.view.View.GONE
         }
         resultPanel.addView(resultScroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        resultPanel.minimumHeight = dp(146)
+        resultPanel.minimumHeight = dp(180)
         fun toggleResultDetails(expanded: Boolean) {
             resultPanelExpanded = expanded
             resultScroll.visibility = if (expanded) android.view.View.VISIBLE else android.view.View.GONE
             technicalToggle.text = if (expanded) "SEMBUNYIKAN DETAIL  ▴" else "DETAIL TEKNIS  ▾"
             resultPanel.layoutParams = resultPanel.layoutParams.apply {
-                height = if (expanded) (resources.displayMetrics.heightPixels * 0.42f).toInt() else dp(146)
+                height = if (expanded) (resources.displayMetrics.heightPixels * 0.42f).toInt() else dp(180)
                 (this as? LinearLayout.LayoutParams)?.weight = 0f
             }
             resultPanel.requestLayout()
@@ -379,12 +379,13 @@ class EngineAnalysisActivity : Activity() {
         resultPanel.setOnClickListener { toggleResultDetails(!resultPanelExpanded) }
         val savedSignal = prefs.getString("last_signal", null)
         if (!savedSignal.isNullOrBlank()) {
-            val names = listOf("Trend", "Price Action", "Support / Resistance", "Momentum", "Candlestick", "Bollinger + EMA")
+            val names = prefs.getStringSet("last_active_factors", null)
+                ?: setOf("Trend", "Price Action", "Support / Resistance", "Momentum", "Candlestick", "Bollinger + EMA")
             val savedStrengths = names.associateWith { prefs.getFloat("factor_$it", 0f).toDouble() }
             renderCompactResult(savedSignal, prefs.getFloat("last_score", 0f).toDouble(),
                 prefs.getFloat("last_buy", 0f).toDouble(), prefs.getFloat("last_sell", 0f).toDouble(), savedStrengths)
         }
-        root.addView(resultPanel, LinearLayout.LayoutParams(-1, dp(146)).apply {
+        root.addView(resultPanel, LinearLayout.LayoutParams(-1, dp(180)).apply {
             topMargin = dp(2)
             bottomMargin = dp(4)
         })
@@ -603,11 +604,12 @@ class EngineAnalysisActivity : Activity() {
                 .putFloat("last_score", decision.score.toFloat())
                 .putFloat("last_buy", decision.buy.toFloat())
                 .putFloat("last_sell", decision.sell.toFloat())
+                .putStringSet("last_active_factors", selected.toSet())
                 .putLong("last_scan_at", System.currentTimeMillis())
                 .apply()
             strengths.forEach { (name, value) -> prefs.edit().putFloat("factor_$name", value.toFloat()).apply() }
             resultView.text = report
-            renderCompactResult(decision.signal, decision.score, decision.buy, decision.sell, strengths)
+            renderCompactResult(decision.signal, decision.score, decision.buy, decision.sell, strengths.filterKeys { it in selected })
             finishScan("Scan selesai.")
         } catch (error: Exception) {
             finishScan("GAGAL ANALISIS: ${error.message ?: error.javaClass.simpleName}")
@@ -639,14 +641,12 @@ class EngineAnalysisActivity : Activity() {
         )
         factorGrid.removeAllViews()
         val entries = strengths.entries.toList()
-        for (index in entries.indices step 2) {
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-            }
-            for (column in 0..1) {
+        for (index in entries.indices step 3) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            for (column in 0..2) {
                 val item = entries.getOrNull(index + column)
                 if (item == null) {
-                    row.addView(android.view.View(this), LinearLayout.LayoutParams(0, dp(34), 1f))
+                    row.addView(android.view.View(this), LinearLayout.LayoutParams(0, dp(28), 1f))
                 } else {
                     val value = item.value
                     val direction = when {
@@ -659,19 +659,25 @@ class EngineAnalysisActivity : Activity() {
                         "SELL" -> Color.rgb(245, 91, 99)
                         else -> Color.rgb(173, 187, 202)
                     }
-                    val chip = text("${item.key}  •  $direction  ${"%+.2f".format(Locale.US, value)}",
-                        9, tint, true).apply {
-                        gravity = Gravity.CENTER_VERTICAL
-                        setPadding(dp(7), dp(3), dp(4), dp(3))
+                    val shortName = when (item.key) {
+                        "Support / Resistance" -> "S/R"
+                        "Bollinger + EMA" -> "BB + EMA"
+                        "Candlestick" -> "Candle"
+                        else -> item.key
+                    }
+                    val chip = text("$shortName  $direction", 8, tint, true).apply {
+                        gravity = Gravity.CENTER
+                        setPadding(dp(2), dp(2), dp(2), dp(2))
                         background = android.graphics.drawable.GradientDrawable().apply {
                             setColor(0x331b2d40)
                             cornerRadius = dp(7).toFloat()
                             setStroke(dp(1), Color.argb(95, Color.red(tint), Color.green(tint), Color.blue(tint)))
                         }
                     }
-                    row.addView(chip, LinearLayout.LayoutParams(0, dp(34), 1f).apply {
-                        if (column == 0) rightMargin = dp(4) else leftMargin = dp(4)
-                        bottomMargin = dp(4)
+                    row.addView(chip, LinearLayout.LayoutParams(0, dp(28), 1f).apply {
+                        if (column > 0) leftMargin = dp(3)
+                        if (column < 2) rightMargin = dp(3)
+                        bottomMargin = dp(3)
                     })
                 }
             }
