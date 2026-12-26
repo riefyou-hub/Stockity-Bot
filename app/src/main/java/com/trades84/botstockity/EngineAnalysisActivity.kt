@@ -173,21 +173,16 @@ class EngineAnalysisActivity : Activity() {
         busy = true
         scanButton.isEnabled = false
         status.text = "Meminta capture PixelCopy dari tab Stockity..."
-        val requestId = EngineCaptureCoordinator.begin { result ->
-            val bitmap = result.bitmap
-            if (bitmap == null) {
-                finishScan("GAGAL CAPTURE: " + (result.failure ?: "capture tidak berhasil"))
-                return@begin
+        // Capture directly from the already-attached Stockity WebView host.
+        // Do not launch MainActivity or switch tabs: its window remains the PixelCopy source
+        // while EngineAnalysisActivity stays in the foreground.
+        EngineWebViewCapture.request { frame, failure ->
+            if (frame == null) {
+                finishScan("GAGAL CAPTURE: " + (failure ?: "capture tidak berhasil"))
+                return@request
             }
-            val frame = EngineWebViewFrame(bitmap, bitmap.width, bitmap.height, bitmap.height, 0L,
-                "InternalWebViewCapture.PixelCopy", true, true, -1, -1, -1, true, true, result.diagnostics)
             processCapturedFrame(frame)
         }
-        if (requestId == null) { finishScan("GAGAL CAPTURE: permintaan lain masih aktif"); return }
-        startActivity(Intent(this, MainActivity::class.java)
-            .setAction(MainActivity.ACTION_ENGINE_CAPTURE_REQUEST)
-            .putExtra(MainActivity.EXTRA_ENGINE_CAPTURE_REQUEST_ID, requestId)
-            .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP))
     }
 
     private fun processCapturedFrame(frame: EngineWebViewFrame) {
