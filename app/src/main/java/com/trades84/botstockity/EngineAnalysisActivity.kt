@@ -75,7 +75,7 @@ class EngineAnalysisActivity : Activity() {
         window.navigationBarColor = Color.rgb(10, 17, 29)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(8), dp(12), dp(8))
+            setPadding(dp(12), dp(8), dp(12), dp(78))
             setBackgroundColor(Color.TRANSPARENT)
         }
 
@@ -293,49 +293,9 @@ class EngineAnalysisActivity : Activity() {
             bottomMargin = dp(4)
         })
 
-        val bottomNav = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setPadding(dp(5), dp(2), dp(5), dp(2))
-            setBackgroundColor(Color.rgb(13, 23, 39))
-            elevation = dp(8).toFloat()
-        }
-        val navLabels = listOf("BERANDA", "STOCKITY", "STRATEGI", "ENGINE", "RIWAYAT", "PENGATURAN")
-        navLabels.forEachIndexed { index, title ->
-            val item = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                setPadding(dp(1), dp(5), dp(1), dp(5))
-                layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f).apply {
-                    setMargins(dp(1), 0, dp(1), 0)
-                }
-                addView(TextView(this@EngineAnalysisActivity).apply {
-                    text = title
-                    textSize = 7.5f
-                    gravity = Gravity.CENTER
-                    setTextColor(if (index == 3) Color.rgb(35,205,220) else 0xff9aaabd.toInt())
-                })
-                setBackground(android.graphics.drawable.GradientDrawable().apply {
-                    setColor(if (index == 3) Color.rgb(22,48,68) else Color.TRANSPARENT)
-                    cornerRadius = dp(9).toFloat()
-                })
-                setOnClickListener {
-                    if (index == 3) return@setOnClickListener
-                    sendBroadcast(Intent(MainActivity.ACTION_ENGINE_NAVIGATE)
-                        .setPackage(packageName)
-                        .putExtra(MainActivity.EXTRA_ENGINE_PAGE, index))
-                    finish()
-                }
-            }
-            bottomNav.addView(item)
-        }
-        val screen = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.TRANSPARENT)
-            addView(root, LinearLayout.LayoutParams(-1, 0, 1f))
-            addView(bottomNav, LinearLayout.LayoutParams(-1, dp(54)))
-        }
-        setContentView(screen)
+        // Navigasi utama berikon dimiliki MainActivity dan tetap terlihat di belakang overlay Engine.
+        // Jangan membuat navigasi kedua di Activity transparan ini; sisakan ruang 70dp di bawah.
+        setContentView(root)
     }
 
     override fun onStart() {
