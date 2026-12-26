@@ -73,7 +73,7 @@ class EngineAnalysisActivity : Activity() {
         window.navigationBarColor = Color.rgb(10, 17, 29)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(0), dp(12), dp(78))
+            setPadding(dp(12), dp(0), dp(12), dp(70))
             setBackgroundColor(Color.TRANSPARENT)
         }
 
