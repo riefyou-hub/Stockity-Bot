@@ -71,7 +71,7 @@ class EngineAnalysisActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(16), dp(18), dp(18))
-            setBackgroundColor(Color.rgb(10, 17, 29))
+            setBackgroundColor(Color.TRANSPARENT)
         }
         root.addView(text("ENGINE ANALISIS", 23, Color.rgb(35,205,220), true))
         root.addView(text("Pemindaian mandiri • Browser Stockity yang sama", 12, 0xff9baabe.toInt()))
@@ -142,7 +142,7 @@ class EngineAnalysisActivity : Activity() {
         }
         val screen = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.rgb(10,17,29))
+            setBackgroundColor(Color.TRANSPARENT)
             addView(root, LinearLayout.LayoutParams(-1, 0, 1f))
             addView(bottomNav, LinearLayout.LayoutParams(-1, dp(70)))
         }
@@ -172,45 +172,15 @@ class EngineAnalysisActivity : Activity() {
         if (busy) return
         busy = true
         scanButton.isEnabled = false
-        status.text = "Meminta frame chart dari browser Stockity yang sama..."
-        val requestId = EngineCaptureCoordinator.begin { result ->
-            val bitmap = result.bitmap
-            if (bitmap == null) {
-                finishScan("GAGAL CAPTURE: " + (result.failure ?: "MainActivity tidak mengirim bitmap") +
-                    if (result.diagnostics.isBlank()) "" else "\\n" + result.diagnostics)
+        status.text = "Memindai chart pada browser Stockity yang tetap tampil..."
+        // MainActivity mempertahankan instance WebView dan EngineWebViewCapture saat
+        // Engine tampil sebagai Activity transparan. Tidak ada perpindahan Activity.
+        EngineWebViewCapture.request { frame, failure ->
+            if (frame == null) {
+                finishScan("GAGAL CAPTURE: ${failure ?: "WebView Stockity belum siap"}")
             } else {
-                val frame = EngineWebViewFrame(
-                    bitmap = bitmap,
-                    webViewWidth = bitmap.width,
-                    webViewHeight = bitmap.height,
-                    capturedHeight = bitmap.height,
-                    elapsedMs = 0L,
-                    method = "PixelCopy via MainActivity/InternalWebViewCapture",
-                    webViewAttached = true,
-                    webViewVisible = true,
-                    webViewX = 0,
-                    webViewY = 0,
-                    layerType = android.view.View.LAYER_TYPE_HARDWARE,
-                    hardwareAccelerated = true,
-                    activityResumed = true,
-                    diagnosticSnapshot = result.diagnostics
-                )
                 processCapturedFrame(frame)
             }
-        }
-        if (requestId == null) {
-            finishScan("GAGAL CAPTURE: permintaan Engine lain masih aktif")
-            return
-        }
-        try {
-            startActivity(Intent(this, MainActivity::class.java).apply {
-                action = MainActivity.ACTION_ENGINE_CAPTURE_REQUEST
-                putExtra(MainActivity.EXTRA_ENGINE_CAPTURE_REQUEST_ID, requestId)
-                addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            })
-        } catch (error: Exception) {
-            EngineCaptureCoordinator.cancel(requestId,
-                "Tidak dapat mengaktifkan browser Stockity: ${error.message ?: error.javaClass.simpleName}")
         }
     }
 
