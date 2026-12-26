@@ -182,6 +182,22 @@ class EngineAnalysisActivity : Activity() {
                 val parts = value.split(":")
                 (parts[0].toInt() * 60 + parts[1].toInt()).let { Math.floorMod(60 - 30 - it, 60) }
             }
+            // Hitung warna candle pada bitmap sebelum deteksi.
+            val sampleWidth = minOf(bitmap.width, 120)
+            val sampleHeight = minOf(bitmap.height, 100)
+            val sample = IntArray(sampleWidth * sampleHeight)
+            bitmap.getPixels(sample, 0, sampleWidth, 0, 0, sampleWidth, sampleHeight)
+            var vividPixels = 0
+            var greenPixels = 0
+            var redPixels = 0
+            val hsv = FloatArray(3)
+            for (pixel in sample) {
+                Color.colorToHSV(pixel, hsv)
+                if (hsv[1] >= 0.12f && hsv[2] >= 0.16f) {
+                    if (hsv[0] in 75f..165f) { greenPixels++; vividPixels++ }
+                    else if (hsv[0] <= 22f || hsv[0] >= 338f) { redPixels++; vividPixels++ }
+                }
+            }
             val detection = CandleDetector.detect(bitmap, timer ?: "", null, null, "engine-independent", 60, age, false)
             val factorCandles = detection.candles.filterNot { it.clippedTop || it.clippedBottom }
             val analysis = MarketAnalysis.evaluate(
@@ -211,6 +227,8 @@ class EngineAnalysisActivity : Activity() {
                 append("Market: $market  |  Payout: $payout\n")
                 append("Score: ${"%.3f".format(Locale.US, decision.score)}  |  BUY ${"%.1f".format(Locale.US, decision.buy)}%  |  SELL ${"%.1f".format(Locale.US, decision.sell)}%\n")
                 append("Candle terdeteksi: ${detection.candles.size}  |  valid untuk faktor: ${factorCandles.size}\n")
+                append("Capture: ${bitmap.width}x${bitmap.height} | piksel candle warna: $vividPixels (hijau $greenPixels / merah $redPixels)\n")
+                if (detection.error != null) append("Diagnostik detektor: ${detection.error}\n")
                 append("Timer: ${timer ?: "tidak terbaca"}  |  Filter: ${analysis.filterReason}\n")
                 if (decision.waitReason.isNotBlank()) append("Alasan WAIT: ${decision.waitReason}\n")
                 append("\nFAKTOR\n")
