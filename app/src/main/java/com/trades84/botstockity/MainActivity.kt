@@ -753,24 +753,66 @@ class MainActivity : Activity() {
             finishEngineCaptureRequest(requestId, null, "WebView Stockity belum dibuat")
             return
         }
-        // Wait for attachment/layout and two compositor frames after switching to Stockity.
+        // Wait for two compositor frames, then retry only Engine requests whose
+        // PixelCopy result is technically successful but contains no chart pixels.
+        captureEngineFrameWithRetry(requestId, webView, 1)
+    }
+
+    private fun captureEngineFrameWithRetry(requestId: String, webView: WebView, attempt: Int) {
+        if (!engineCaptureRequestInProgress || !EngineCaptureCoordinator.isActive()) return
         webView.postOnAnimation {
             webView.postOnAnimation {
                 if (!webView.isAttachedToWindow || !webView.isShown ||
                     webView.width <= 0 || webView.height <= 0 || webView.windowToken == null) {
-                    finishEngineCaptureRequest(requestId, null, "WebView Stockity belum attached/visible/layout")
+                    finishEngineCaptureRequest(requestId, null, "WebView Stockity belum attached/visible/layout (percobaan $attempt)")
                     return@postOnAnimation
                 }
                 InternalWebViewCapture.request { frame, failure ->
                     if (frame == null) {
-                        finishEngineCaptureRequest(requestId, null,
-                            failure ?: "Capture internal menolak permintaan (kemungkinan scan sedang berjalan)")
+                        if (attempt < 3 && engineCaptureRequestInProgress) {
+                            stockityReaderHandler.postDelayed({
+                                captureEngineFrameWithRetry(requestId, webView, attempt + 1)
+                            }, 180L)
+                        } else {
+                            finishEngineCaptureRequest(requestId, null,
+                                failure ?: "PixelCopy gagal setelah 3 percobaan: kemungkinan scan Internal sedang berjalan")
+                        }
                     } else {
-                        finishEngineCaptureRequest(requestId, frame.bitmap, null)
+                        val middlePixels = countEngineCaptureMiddlePixels(frame.bitmap)
+                        if (middlePixels < 20 && attempt < 3 && engineCaptureRequestInProgress) {
+                            frame.bitmap.recycle()
+                            stockityReaderHandler.postDelayed({
+                                captureEngineFrameWithRetry(requestId, webView, attempt + 1)
+                            }, 180L)
+                        } else if (middlePixels < 20) {
+                            finishEngineCaptureRequest(requestId, null,
+                                "GAGAL CAPTURE: PixelCopy menghasilkan frame gelap setelah 3 percobaan (piksel warna pita tengah=$middlePixels)")
+                            frame.bitmap.recycle()
+                        } else {
+                            finishEngineCaptureRequest(requestId, frame.bitmap, null)
+                        }
                     }
                 }
             }
         }
+    }
+
+    /** Sampling ringan hanya untuk validasi frame Engine; tidak mengubah bitmap atau detektor Internal. */
+    private fun countEngineCaptureMiddlePixels(bitmap: android.graphics.Bitmap): Int {
+        val hsv = FloatArray(3)
+        var count = 0
+        val left = (bitmap.width * 0.03f).toInt().coerceAtLeast(0)
+        val right = (bitmap.width * 0.97f).toInt().coerceAtMost(bitmap.width)
+        val top = (bitmap.height * 0.10f).toInt()
+        val bottom = (bitmap.height * 0.90f).toInt()
+        val stepX = (bitmap.width / 240).coerceAtLeast(1)
+        val stepY = (bitmap.height / 240).coerceAtLeast(1)
+        for (y in top until bottom step stepY) for (x in left until right step stepX) {
+            android.graphics.Color.colorToHSV(bitmap.getPixel(x, y), hsv)
+            if (hsv[1] >= 0.35f && hsv[2] >= 0.25f &&
+                (hsv[0] in 75f..165f || hsv[0] <= 22f || hsv[0] >= 338f)) count++
+        }
+        return count
     }
 
     private fun finishEngineCaptureRequest(requestId: String, bitmap: android.graphics.Bitmap?, failure: String?) {
