@@ -172,29 +172,42 @@ class EngineAnalysisActivity : Activity() {
         if (busy) return
         busy = true
         scanButton.isEnabled = false
-        status.text = "Mengambil frame chart dari WebView Stockity..."
-        EngineWebViewCapture.request { frame, failure ->
-            if (frame == null) {
-                finishScan("GAGAL CAPTURE: ${failure ?: "WebView belum tersedia"}")
-                return@request
+        status.text = "Meminta capture PixelCopy dari tab Stockity..."
+        val requestId = EngineCaptureCoordinator.begin { result ->
+            val bitmap = result.bitmap
+            if (bitmap == null) {
+                finishScan("GAGAL CAPTURE: " + (result.failure ?: "capture tidak berhasil"))
+                return@begin
             }
-            val bitmap = frame.bitmap
-            val bands = countMiddleBandPixels(bitmap)
-            val savedUri = saveCapture(bitmap)
-            showCaptureThumbnail(bitmap)
-            if (bands < 20) {
-                finishScan("GAGAL CAPTURE: chart tidak tertangkap (metode ${frame.method})\\nPiksel candle pita 10-90%: $bands\\nPNG: ${savedUri ?: "gagal disimpan"}\\n${captureDiagnostics(frame)}")
-                if (!bitmap.isRecycled) bitmap.recycle()
-                return@request
-            }
-            recognizer.process(InputImage.fromBitmap(bitmap, 0))
-                .addOnSuccessListener { vision ->
-                    val timer = Regex("(?<!\\d)([0-5]?\\d):([0-5]\\d)(?!\\d)")
-                        .findAll(vision.text).map { it.value }.lastOrNull()
-                    analyzeFrame(bitmap, timer, frame, bands, savedUri)
-                }
-                .addOnFailureListener { analyzeFrame(bitmap, null, frame, bands, savedUri) }
+            val frame = EngineWebViewFrame(bitmap, bitmap.width, bitmap.height, bitmap.height, 0L,
+                "InternalWebViewCapture.PixelCopy", true, true, -1, -1, -1, true, true, result.diagnostics)
+            processCapturedFrame(frame)
         }
+        if (requestId == null) { finishScan("GAGAL CAPTURE: permintaan lain masih aktif"); return }
+        startActivity(Intent(this, MainActivity::class.java)
+            .setAction(MainActivity.ACTION_ENGINE_CAPTURE_REQUEST)
+            .putExtra(MainActivity.EXTRA_ENGINE_CAPTURE_REQUEST_ID, requestId)
+            .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+    }
+
+    private fun processCapturedFrame(frame: EngineWebViewFrame) {
+        val bitmap = frame.bitmap
+        val bands = countMiddleBandPixels(bitmap)
+        val savedUri = saveCapture(bitmap)
+        showCaptureThumbnail(bitmap)
+        if (bands < 20) {
+            finishScan("GAGAL CAPTURE: chart tidak tertangkap (metode " + frame.method + ")\\nPiksel candle pita 10-90%: " + bands +
+                "\\nPNG: " + (savedUri ?: "gagal disimpan") + "\\n" + captureDiagnostics(frame))
+            if (!bitmap.isRecycled) bitmap.recycle()
+            return
+        }
+        recognizer.process(InputImage.fromBitmap(bitmap, 0))
+            .addOnSuccessListener { vision ->
+                val timer = Regex("(?<!\\\\d)([0-5]?\\\\d):([0-5]\\\\d)(?!\\\\d)")
+                    .findAll(vision.text).map { it.value }.lastOrNull()
+                analyzeFrame(bitmap, timer, frame, bands, savedUri)
+            }
+            .addOnFailureListener { analyzeFrame(bitmap, null, frame, bands, savedUri) }
     }
 
     private fun analyzeFrame(bitmap: android.graphics.Bitmap, timer: String?, frame: EngineWebViewFrame, middleBandPixels: Int, savedUri: Uri?) {
