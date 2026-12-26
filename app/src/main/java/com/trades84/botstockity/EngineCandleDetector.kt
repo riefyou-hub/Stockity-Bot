@@ -89,6 +89,21 @@ object EngineCandleDetector {
         // Node aksesibilitas dan screenshot dapat memakai origin/inset layar berbeda.
         // Jika ROI node menghasilkan kurang dari minimum, ulangi sekali memakai fallback
         // proporsional pada bitmap penuh agar salah skala node tidak mengosongkan deteksi.
+        // Engine capture dapat menyertakan area WebView yang lebih tinggi/rendah
+        // daripada layout proporsional standar. Jika ROI standar kosong/kurang,
+        // lakukan satu percobaan Engine-only dengan rentang vertikal lebih lebar.
+        // Internal/External tidak memakai boundsSource ini dan tidak terpengaruh.
+        if (groups.size < minimumCandles.coerceAtLeast(2) && boundsSource == "engine-independent") {
+            android.util.Log.w("CandleDetector",
+                "ROI Engine standar kurang: groups=${groups.size}, top=${top}, bottom=${bottom}, bitmap=${width}x${height}; retry ROI lebar")
+            return detect(
+                source, buyTimer,
+                (height * 0.08f).roundToInt(),
+                (height * 0.88f).roundToInt(),
+                "engine-expanded", candlePeriodSeconds, phoneCandleAgeSeconds,
+                internalFiltering, minimumCandles
+            )
+        }
         if (groups.size < minimumCandles.coerceAtLeast(2) && boundsSource == "node") {
             android.util.Log.w("CandleDetector",
                 "ROI node tidak cukup: groups=${groups.size}, top=${top}, bottom=${bottom}, bitmap=${width}x${height}; retry proporsi")
