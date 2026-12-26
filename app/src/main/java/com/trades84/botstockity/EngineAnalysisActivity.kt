@@ -201,7 +201,7 @@ class EngineAnalysisActivity : Activity() {
             }
             val detection = CandleDetector.detect(bitmap, timer ?: "", null, null, "engine-independent", 60, age, false, minimumCandles = 16)
             val factorCandles = detection.candles.filterNot { it.clippedTop || it.clippedBottom }
-            val analysis = MarketAnalysis.evaluate(
+            val analysis = EngineMarketAnalysis.evaluate(
                 factorCandles, timer != null, timer ?: "",
                 MarketAnalysis.Config(temporaryMinAgeSeconds = 45, candlePeriodSeconds = 60,
                     phoneCandleAgeSeconds = age, minimumCandles = 16)
