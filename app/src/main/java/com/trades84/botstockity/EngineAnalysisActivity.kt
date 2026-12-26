@@ -233,7 +233,10 @@ class EngineAnalysisActivity : Activity() {
                     else if (hsv[0] <= 22f || hsv[0] >= 338f) { redPixels++; vividPixels++ }
                 }
             }
-            val detection = EngineCandleDetector.detect(bitmap, timer ?: "", null, null, "engine-independent", 60, age, false, minimumCandles = 16)
+            val engineDetection = EngineCandleDetector.detect(bitmap, timer ?: "", null, null, "engine-independent", 60, age, false, minimumCandles = 16)
+            // Read-only comparison on the identical bitmap; do not modify the Internal detector.
+            val internalDetection = CandleDetector.detect(bitmap, timer ?: "", null, null, "engine-capture-compare", 60, age, true)
+            val detection = if (engineDetection.candles.isEmpty() && internalDetection.candles.isNotEmpty()) internalDetection else engineDetection
             val factorCandles = detection.candles.filterNot { it.clippedTop || it.clippedBottom }
             val analysis = EngineMarketAnalysis.evaluate(
                 factorCandles, timer != null, timer ?: "",
@@ -263,7 +266,8 @@ class EngineAnalysisActivity : Activity() {
                 append("HASIL: ${decision.signal}\n")
                 append("Market: $market  |  Payout: $payout\n")
                 append("Score: ${"%.3f".format(Locale.US, decision.score)}  |  BUY ${"%.1f".format(Locale.US, decision.buy)}%  |  SELL ${"%.1f".format(Locale.US, decision.sell)}%\n")
-                append("Candle terdeteksi: ${detection.candles.size}  |  valid untuk faktor: ${factorCandles.size}\n")
+                append("Candle Engine: ${engineDetection.candles.size} | Detektor Internal: ${internalDetection.candles.size} | dipakai: ${if (detection === internalDetection) "Internal fallback" else "Engine"}\\n")
+                append("Valid untuk faktor: ${factorCandles.size}\\n")
                 append("Capture: ${bitmap.width}x${bitmap.height} | piksel candle warna: $vividPixels (hijau $greenPixels / merah $redPixels)\n")
                 if (detection.error != null) append("Diagnostik detektor: ${detection.error}\n")
                 append("Timer: ${timer ?: "tidak terbaca"}  |  Filter: ${analysis.filterReason}\n")
