@@ -260,6 +260,13 @@ class EngineAnalysisActivity : Activity() {
                 internalBase.temporaryDecision.contains("ikut"))
             val internalCandle = Stage5CAnalysis.candlestick(factorCandles, age, 45)
             val internalBollinger = Stage5CAnalysis.bollingerEma(factorCandles, age, 45)
+            val closeSeries = factorCandles.map { c -> -(c.closeYPrecise.takeIf { it.isFinite() } ?: c.closeY.toDouble()) }
+            val bbWindow = closeSeries.takeLast(20)
+            val bbMiddle = if (bbWindow.size == 20) bbWindow.average() else Double.NaN
+            val bbDeviation = if (bbWindow.size == 20) kotlin.math.sqrt(bbWindow.sumOf { (it - bbMiddle) * (it - bbMiddle) } / 20.0) else Double.NaN
+            val bbUpper = bbMiddle + 2.0 * bbDeviation
+            val bbLower = bbMiddle - 2.0 * bbDeviation
+            val bbPercentB = if (bbWindow.size == 20 && bbUpper != bbLower) (bbWindow.last() - bbLower) / (bbUpper - bbLower) else Double.NaN
             val internalStrengths = linkedMapOf(
                 "Trend" to (internalBase.trend?.strength ?: 0.0),
                 "Price Action" to internalStage5b.priceAction.strength,
@@ -290,7 +297,7 @@ class EngineAnalysisActivity : Activity() {
                 append("Support/Resistance: zona=${stage5b.diagnostics["supportResistanceZones"]}; kandidat=${stage5b.diagnostics["supportResistanceCandidates"]}; candle=${stage5b.diagnostics["supportResistanceCandleCount"]}\n")
                 append("Momentum: ${analysis.momentumDiagnostics}; candle=${analysis.momentumDiagnostics["candleCount"]}\n")
                 append("Candlestick: pola=${candle.diagnostics["pattern"]}; konteks=${candle.diagnostics["context"]}; body/avg=${candle.diagnostics["bodyToAverage"]}; wick atas/bawah=${candle.diagnostics["upperWickToAverage"]}/${candle.diagnostics["lowerWickToAverage"]}; candle=${candle.diagnostics["candleCount"]}; ${candle.label}\n")
-                append("Bollinger+EMA: mid=${bollinger.diagnostics["middleBand"]}; upper=${bollinger.diagnostics["upperBand"]}; lower=${bollinger.diagnostics["lowerBand"]}; %B=${bollinger.diagnostics["percentB"]}; bandwidth=${bollinger.diagnostics["bandwidth"]}; EMA21=${bollinger.diagnostics["ema21"]}; candle=${bollinger.diagnostics["candleCount"]}; ${bollinger.label}; ${bollinger.detail}\n")
+                append("Bollinger+EMA: mid=$bbMiddle; upper=$bbUpper; lower=$bbLower; %B=$bbPercentB; bandwidth=${bollinger.diagnostics["bandwidth"]}; EMA21=${bollinger.diagnostics["ema21"]}; candle=${bollinger.diagnostics["candleCount"]}; ${bollinger.label}; ${bollinger.detail}\n")
             }
             var decision = Stage6Engine.evaluateSelected(strengths, selected, analysis.filterPassed,
                 (60 - age).coerceIn(0, 59), Stage6Engine.DEFAULT_SCORE_DIFFERENCE_POINTS,
