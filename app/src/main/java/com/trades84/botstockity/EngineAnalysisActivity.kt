@@ -290,7 +290,7 @@ class EngineAnalysisActivity : Activity() {
                 append("Support/Resistance: zona=${stage5b.diagnostics["supportResistanceZones"]}; kandidat=${stage5b.diagnostics["supportResistanceCandidates"]}; candle=${stage5b.diagnostics["supportResistanceCandleCount"]}\n")
                 append("Momentum: ${analysis.momentumDiagnostics}; candle=${analysis.momentumDiagnostics["candleCount"]}\n")
                 append("Candlestick: pola=${candle.diagnostics["pattern"]}; konteks=${candle.diagnostics["context"]}; body/avg=${candle.diagnostics["bodyToAverage"]}; wick atas/bawah=${candle.diagnostics["upperWickToAverage"]}/${candle.diagnostics["lowerWickToAverage"]}; candle=${candle.diagnostics["candleCount"]}; ${candle.label}\n")
-                append("Bollinger+EMA: %B=${bollinger.diagnostics["percentB"]}; bandwidth=${bollinger.diagnostics["bandwidth"]}; EMA21=${bollinger.diagnostics["ema21"]}; candle=${bollinger.diagnostics["candleCount"]}; ${bollinger.label}; ${bollinger.detail}\n")
+                append("Bollinger+EMA: mid=${bollinger.diagnostics["middleBand"]}; upper=${bollinger.diagnostics["upperBand"]}; lower=${bollinger.diagnostics["lowerBand"]}; %B=${bollinger.diagnostics["percentB"]}; bandwidth=${bollinger.diagnostics["bandwidth"]}; EMA21=${bollinger.diagnostics["ema21"]}; candle=${bollinger.diagnostics["candleCount"]}; ${bollinger.label}; ${bollinger.detail}\n")
             }
             var decision = Stage6Engine.evaluateSelected(strengths, selected, analysis.filterPassed,
                 (60 - age).coerceIn(0, 59), Stage6Engine.DEFAULT_SCORE_DIFFERENCE_POINTS,
@@ -300,8 +300,8 @@ class EngineAnalysisActivity : Activity() {
                 append("HASIL: ${decision.signal}\n")
                 append("Market: $market  |  Payout: $payout\n")
                 append("Score: ${"%.3f".format(Locale.US, decision.score)}  |  BUY ${"%.1f".format(Locale.US, decision.buy)}%  |  SELL ${"%.1f".format(Locale.US, decision.sell)}%\n")
-                append("Candle Engine: ${engineDetection.candles.size} | Detektor Internal: ${internalDetection.candles.size} | dipakai: ${if (detection === internalDetection) "Internal fallback" else "Engine"}\\n")
-                append("Valid untuk faktor: ${factorCandles.size}\\n")
+                append("Candle Engine: ${engineDetection.candles.size} | Detektor Internal: ${internalDetection.candles.size} | dipakai: ${if (detection === internalDetection) "Internal fallback" else "Engine"}\n")
+                append("Valid untuk faktor: ${factorCandles.size}\n")
                 append("Capture: ${bitmap.width}x${bitmap.height} | piksel candle warna: $vividPixels (hijau $greenPixels / merah $redPixels)\n")
                 if (detection.error != null) append("Diagnostik detektor: ${detection.error}\n")
                 append("Timer: ${timerDisplay} | umur candle: ${age} dtk | sumber: ${timerSource} | status: terbaca\n")
