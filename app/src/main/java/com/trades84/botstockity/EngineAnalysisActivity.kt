@@ -7,6 +7,15 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import android.net.Uri
+import android.content.ContentValues
+import android.os.Build
+import android.provider.MediaStore
+import android.widget.ImageView
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -28,6 +37,7 @@ class EngineAnalysisActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var marketView: TextView
     private lateinit var resultView: TextView
+    private lateinit var capturePreview: ImageView
     private lateinit var scanButton: Button
     private var market = "--"
     private var payout = "--"
@@ -75,6 +85,7 @@ class EngineAnalysisActivity : Activity() {
         root.addView(marketView)
         status = text(readerStatus, 12, 0xff9baabe.toInt())
         root.addView(status)
+        root.addView(text("Build Engine: b1d5136", 10, 0xff71869d.toInt()))
         scanButton = Button(this).apply {
             text = "SCAN ENGINE SEKARANG"
             setTextColor(Color.WHITE)
@@ -82,6 +93,8 @@ class EngineAnalysisActivity : Activity() {
             setOnClickListener { runIndependentScan() }
         }
         root.addView(scanButton, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(14) })
+        capturePreview = ImageView(this).apply { adjustViewBounds = true; scaleType = ImageView.ScaleType.FIT_CENTER; visibility = android.view.View.GONE }
+        root.addView(capturePreview, LinearLayout.LayoutParams(-1, dp(150)).apply { topMargin = dp(10) })
         resultView = text(prefs.getString("last_result", "Belum ada hasil scan.") ?: "Belum ada hasil scan.", 13, Color.WHITE)
         resultView.setPadding(dp(12), dp(14), dp(12), dp(14))
         resultView.background = android.graphics.drawable.GradientDrawable().apply {
@@ -166,17 +179,25 @@ class EngineAnalysisActivity : Activity() {
                 return@request
             }
             val bitmap = frame.bitmap
+            val bands = countMiddleBandPixels(bitmap)
+            val savedUri = saveCapture(bitmap)
+            showCaptureThumbnail(bitmap)
+            if (bands < 20) {
+                finishScan("GAGAL CAPTURE: chart tidak tertangkap (metode ${frame.method})\\nPiksel candle pita 10-90%: $bands\\nPNG: ${savedUri ?: "gagal disimpan"}\\n${captureDiagnostics(frame)}")
+                if (!bitmap.isRecycled) bitmap.recycle()
+                return@request
+            }
             recognizer.process(InputImage.fromBitmap(bitmap, 0))
                 .addOnSuccessListener { vision ->
                     val timer = Regex("(?<!\\d)([0-5]?\\d):([0-5]\\d)(?!\\d)")
                         .findAll(vision.text).map { it.value }.lastOrNull()
-                    analyzeFrame(bitmap, timer)
+                    analyzeFrame(bitmap, timer, frame, bands, savedUri)
                 }
-                .addOnFailureListener { analyzeFrame(bitmap, null) }
+                .addOnFailureListener { analyzeFrame(bitmap, null, frame, bands, savedUri) }
         }
     }
 
-    private fun analyzeFrame(bitmap: android.graphics.Bitmap, timer: String?) {
+    private fun analyzeFrame(bitmap: android.graphics.Bitmap, timer: String?, frame: EngineWebViewFrame, middleBandPixels: Int, savedUri: Uri?) {
         try {
             val age = timer?.let { value ->
                 val parts = value.split(":")
@@ -246,6 +267,57 @@ class EngineAnalysisActivity : Activity() {
         } finally {
             if (!bitmap.isRecycled) bitmap.recycle()
         }
+    }
+
+    private fun countMiddleBandPixels(bitmap: Bitmap): Int {
+        val hsv = FloatArray(3)
+        var count = 0
+        val left = (bitmap.width * 0.03f).toInt().coerceAtLeast(0)
+        val right = (bitmap.width * 0.97f).toInt().coerceAtMost(bitmap.width)
+        val top = (bitmap.height * 0.10f).toInt()
+        val bottom = (bitmap.height * 0.90f).toInt()
+        val stepX = (bitmap.width / 240).coerceAtLeast(1)
+        val stepY = (bitmap.height / 240).coerceAtLeast(1)
+        for (y in top until bottom step stepY) for (x in left until right step stepX) {
+            Color.colorToHSV(bitmap.getPixel(x, y), hsv)
+            if (hsv[1] >= 0.35f && hsv[2] >= 0.25f &&
+                (hsv[0] in 75f..165f || hsv[0] <= 22f || hsv[0] >= 338f)) count++
+        }
+        return count
+    }
+
+    private fun captureDiagnostics(frame: EngineWebViewFrame): String =
+        "WebView attached=${frame.webViewAttached}, visible=${frame.webViewVisible}, " +
+            "ukuran=${frame.webViewWidth}x${frame.webViewHeight}, posisi=${frame.webViewX},${frame.webViewY}, " +
+            "layerType=${frame.layerType}, hardwareAccelerated=${frame.hardwareAccelerated}, " +
+            "activityResumed=${frame.activityResumed}"
+
+    private fun saveCapture(bitmap: Bitmap): Uri? {
+        if (Build.VERSION.SDK_INT < 29) return null
+        return try {
+            val name = "engine_capture_${System.currentTimeMillis()}.png"
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                put(MediaStore.MediaColumns.MIME_TYPE, "image/png")
+                put(MediaStore.MediaColumns.RELATIVE_PATH, "Download/BotStockity")
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return null
+            contentResolver.openOutputStream(uri)?.use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            contentResolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+            uri
+        } catch (_: Exception) { null }
+    }
+
+    private fun showCaptureThumbnail(bitmap: Bitmap) {
+        val preview = bitmap.copy(Bitmap.Config.ARGB_8888, true)
+        val canvas = Canvas(preview)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.YELLOW; style = Paint.Style.STROKE; strokeWidth = (bitmap.width / 360f).coerceAtLeast(2f)
+        }
+        canvas.drawRect(RectF(0f, bitmap.height * 0.10f, bitmap.width.toFloat(), bitmap.height * 0.90f), paint)
+        capturePreview.setImageBitmap(preview)
+        capturePreview.visibility = android.view.View.VISIBLE
     }
 
     private fun finishScan(message: String) {
