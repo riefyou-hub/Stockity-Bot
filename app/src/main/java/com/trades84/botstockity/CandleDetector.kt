@@ -49,7 +49,7 @@ data class CandleDetectionResult(
 }
 
 object CandleDetector {
-    fun detect(source: Bitmap, buyTimer: String, chartTopInput: Int? = null, chartBottomInput: Int? = null, boundsSource: String = "proporsi", candlePeriodSeconds: Int = 60, phoneCandleAgeSeconds: Int? = null, internalFiltering: Boolean = false): CandleDetectionResult {
+    fun detect(source: Bitmap, buyTimer: String, chartTopInput: Int? = null, chartBottomInput: Int? = null, boundsSource: String = "proporsi", candlePeriodSeconds: Int = 60, phoneCandleAgeSeconds: Int? = null, internalFiltering: Boolean = false, minimumCandles: Int = if (internalFiltering) 2 else 25): CandleDetectionResult {
         val width = source.width
         val height = source.height
         if (width < 200 || height < 300) return failure("Data candle kurang: gambar terlalu kecil")
@@ -130,14 +130,14 @@ object CandleDetector {
         if (groups.size < 25 && boundsSource == "node") {
             android.util.Log.w("CandleDetector",
                 "ROI node tidak cukup: groups=${groups.size}, top=${top}, bottom=${bottom}, bitmap=${width}x${height}; retry proporsi")
-            return detect(source, buyTimer, null, null, "proporsi", candlePeriodSeconds, phoneCandleAgeSeconds, internalFiltering)
+            return detect(source, buyTimer, null, null, "proporsi", candlePeriodSeconds, phoneCandleAgeSeconds, internalFiltering, minimumCandles)
         }
         android.util.Log.i("CandleDetector",
             "ROI source=${boundsSource}, bounds=${left},${top}-${right},${bottom}, bitmap=${width}x${height}, groups=${groups.size}")
-        val minimumGroups = if (internalFiltering) 2 else 25
+        val minimumGroups = minimumCandles.coerceAtLeast(2)
         if (groups.size < minimumGroups) return failure(
             if (internalFiltering) "Candle ${groups.size}/25 (butuh 25), perkecil chart dengan tombol -"
-            else "Data candle kurang: terdeteksi ${groups.size}, minimum 25 (ROI ${boundsSource} y=${top}..${bottom})"
+            else "Data candle kurang: terdeteksi ${groups.size}, minimum ${minimumGroups} (ROI ${boundsSource} y=${top}..${bottom})"
         )
 
         val rejectedTimerXs = mutableListOf<Int>()
@@ -229,7 +229,7 @@ object CandleDetector {
                 false
             } else true
         } else groups
-        if (candidateGroups.size < 2) return failure("Candle ${candidateGroups.size}/25 (butuh 25), perkecil chart dengan tombol -")
+        if (candidateGroups.size < 2) return failure("Data candle valid kurang: ${candidateGroups.size}, minimum ${minimumGroups} setelah filter timer")
         val centers = candidateGroups.map { (it.first + it.last) / 2f }
         val spacing = centers.zipWithNext { a, b -> b - a }.sorted()
         val median = spacing[spacing.size / 2]
