@@ -203,7 +203,7 @@ class EngineAnalysisActivity : Activity() {
         }
         recognizer.process(InputImage.fromBitmap(bitmap, 0))
             .addOnSuccessListener { vision ->
-                val timer = Regex("(?<!\\\\d)([0-5]?\\\\d):([0-5]\\\\d)(?!\\\\d)")
+                val timer = Regex("(?<!\\d)(?::[0-5]\\d|[0-5]?\\d:[0-5]\\d)(?!\\d)")
                     .findAll(vision.text).map { it.value }.lastOrNull()
                 analyzeFrame(bitmap, timer, frame, bands, savedUri)
             }
@@ -212,10 +212,11 @@ class EngineAnalysisActivity : Activity() {
 
     private fun analyzeFrame(bitmap: android.graphics.Bitmap, timer: String?, frame: EngineWebViewFrame, middleBandPixels: Int, savedUri: Uri?) {
         try {
-            val age = timer?.let { value ->
-                val parts = value.split(":")
-                (parts[0].toInt() * 60 + parts[1].toInt()).let { Math.floorMod(60 - 30 - it, 60) }
-            }
+            // Samakan sumber umur candle dengan mode Internal: jam perangkat.
+            // OCR countdown (contoh :26) hanya bukti visual tambahan.
+            val age = CandleAgeClock.ageSeconds(System.currentTimeMillis(), 60)
+            val timerSource = if (timer != null) "OCR countdown + jam HP" else "jam HP (CandleAgeClock)"
+            val timerDisplay = timer ?: "OCR countdown tidak terbaca"
             // Hitung warna candle pada bitmap sebelum deteksi.
             val sampleWidth = 120
             val sampleHeight = 100
