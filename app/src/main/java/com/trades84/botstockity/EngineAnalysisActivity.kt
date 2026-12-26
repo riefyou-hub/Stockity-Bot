@@ -203,14 +203,14 @@ class EngineAnalysisActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(10), dp(8), dp(10), dp(6))
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xee101e30.toInt())
+                setColor(0xff101e30.toInt())
                 cornerRadius = dp(16).toFloat()
                 setStroke(dp(1), Color.rgb(44, 76, 101))
             }
         }
         val panelHandle = android.view.View(this).apply {
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(Color.rgb(190, 210, 225))
+                setColor(Color.rgb(70, 91, 112))
                 cornerRadius = dp(3).toFloat()
             }
         }
@@ -273,13 +273,13 @@ class EngineAnalysisActivity : Activity() {
             }
         }
         root.addView(resultPanel, LinearLayout.LayoutParams(-1, dp(42)).apply {
-            topMargin = dp(2)
-            bottomMargin = dp(4)
+            topMargin = 0
+            bottomMargin = 0
         })
 
         // Scan button berada paling bawah, tepat di atas navigasi, menutup area BUY/SELL.
         root.addView(scanButton, LinearLayout.LayoutParams(-1, dp(54)).apply {
-            topMargin = dp(2)
+            topMargin = 0
             bottomMargin = dp(2)
         })
 
