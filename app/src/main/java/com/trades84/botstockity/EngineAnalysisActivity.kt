@@ -218,7 +218,10 @@ class EngineAnalysisActivity : Activity() {
             gravity = Gravity.CENTER
             bottomMargin = dp(5)
         })
-        resultPanel.addView(text("HASIL ANALISIS  •  FAKTOR", 12, Color.rgb(35,205,220), true))
+        val resultHeading = text("HASIL ANALISIS  •  FAKTOR", 12, Color.rgb(35,205,220), true).apply {
+            visibility = android.view.View.GONE
+        }
+        resultPanel.addView(resultHeading)
         resultView = text(prefs.getString("last_result", "Belum ada hasil scan.") ?: "Belum ada hasil scan.", 11, Color.WHITE)
         resultView.setPadding(dp(8), dp(8), dp(8), dp(8))
         capturePreview = ImageView(this).apply {
@@ -258,6 +261,7 @@ class EngineAnalysisActivity : Activity() {
                     if (kotlin.math.abs(delta) > dp(12)) resultPanelExpanded = delta < 0
                     else resultPanelExpanded = !resultPanelExpanded
                     resultScroll.visibility = if (resultPanelExpanded) android.view.View.VISIBLE else android.view.View.GONE
+                    resultHeading.visibility = if (resultPanelExpanded) android.view.View.VISIBLE else android.view.View.GONE
                     resultPanel.layoutParams = resultPanel.layoutParams.apply {
                         height = if (resultPanelExpanded) (resources.displayMetrics.heightPixels * 0.42f).toInt() else dp(34)
                         (this as? LinearLayout.LayoutParams)?.weight = 0f
