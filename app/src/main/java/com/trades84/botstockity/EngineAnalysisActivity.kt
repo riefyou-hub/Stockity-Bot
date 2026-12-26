@@ -255,7 +255,7 @@ class EngineAnalysisActivity : Activity() {
             val bollinger = Stage5CAnalysis.bollingerEma(factorCandles, analysis.candleAgeSeconds, 45)
             val internalBase = MarketAnalysis.evaluate(factorCandles, true, timer ?: "",
                 MarketAnalysis.Config(temporaryMinAgeSeconds = 45, candlePeriodSeconds = 60,
-                    phoneCandleAgeSeconds = age, minimumCandles = 16))
+                    phoneCandleAgeSeconds = age))
             val internalStage5b = Stage5BAnalysis.evaluate(factorCandles, internalBase.atr,
                 internalBase.temporaryDecision.contains("ikut"))
             val internalCandle = Stage5CAnalysis.candlestick(factorCandles, age, 45)
