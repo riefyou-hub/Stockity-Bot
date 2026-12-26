@@ -71,9 +71,14 @@ class EngineAnalysisActivity : Activity() {
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         window.statusBarColor = Color.rgb(10, 17, 29)
         window.navigationBarColor = Color.rgb(10, 17, 29)
+        // Bingkai scan memakai lebar layar penuh; tinggi terakhir tetap dapat disetel pengguna.
+        scanBoxWidthFraction = 1.0f
+        scanBoxHeightFraction = prefs.getFloat("scan_box_height_fraction", 0.56f).coerceIn(0.30f, 0.92f)
+        scanBoxOffsetXFraction = 0f
+        scanBoxOffsetYFraction = 0f
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(0), dp(12), dp(66))
+            setPadding(0, dp(0), 0, dp(66))
             setBackgroundColor(Color.TRANSPARENT)
         }
 
@@ -108,9 +113,9 @@ class EngineAnalysisActivity : Activity() {
             }
             override fun onDraw(canvas: Canvas) {
                 super.onDraw(canvas)
-                val boxWidth = width * scanBoxWidthFraction
+                val boxWidth = (width - dp(4)).coerceAtLeast(1) * scanBoxWidthFraction
                 val boxHeight = height * scanBoxHeightFraction
-                val centerX = width / 2f + width * scanBoxOffsetXFraction
+                val centerX = width / 2f
                 val centerY = height / 2f + height * scanBoxOffsetYFraction
                 val left = centerX - boxWidth / 2f
                 val right = centerX + boxWidth / 2f
@@ -118,67 +123,52 @@ class EngineAnalysisActivity : Activity() {
                 val bottom = centerY + boxHeight / 2f
                 canvas.drawRoundRect(left, top, right, bottom, dp(14).toFloat(), dp(14).toFloat(), framePaint)
                 canvas.drawLine(left, (top + bottom) / 2f, right, (top + bottom) / 2f, linePaint)
-                // Handle di sudut kanan bawah untuk mengubah lebar dan tinggi kotak scan.
-                canvas.drawCircle(right, bottom, dp(9).toFloat(), linePaint)
+                // Handle tengah bawah hanya mengubah tinggi; lebar bingkai selalu selebar layar.
+                canvas.drawCircle(centerX, bottom, dp(10).toFloat(), linePaint)
             }
         }.apply {
             alpha = 0.92f
             isClickable = true
-            var startX = 0f
             var startY = 0f
-            var startWidth = scanBoxWidthFraction
             var startHeight = scanBoxHeightFraction
-            var startOffsetX = scanBoxOffsetXFraction
             var startOffsetY = scanBoxOffsetYFraction
-            var gesture = 0 // 0=none, 1=move box, 2=resize box
+            var gesture = 0 // 0=none, 2=resize height only
             setOnTouchListener { view, event ->
                 when (event.actionMasked) {
                     android.view.MotionEvent.ACTION_DOWN -> {
-                        val boxWidth = width * scanBoxWidthFraction
                         val boxHeight = height * scanBoxHeightFraction
-                        val centerX = width / 2f + width * scanBoxOffsetXFraction
+                        val centerX = width / 2f
                         val centerY = height / 2f + height * scanBoxOffsetYFraction
-                        val left = centerX - boxWidth / 2f
-                        val right = centerX + boxWidth / 2f
-                        val top = centerY - boxHeight / 2f
                         val bottom = centerY + boxHeight / 2f
-                        gesture = when {
-                            event.x >= right - dp(38) && event.y >= bottom - dp(38) -> 2
-                            event.x in left..right && event.y in top..bottom -> 1
-                            else -> 0
-                        }
+                        gesture = if (
+                            kotlin.math.abs(event.x - centerX) <= dp(38) &&
+                            event.y >= bottom - dp(38)
+                        ) 2 else 0
                         if (gesture != 0) {
-                            startX = event.x
                             startY = event.y
-                            startWidth = scanBoxWidthFraction
                             startHeight = scanBoxHeightFraction
-                            startOffsetX = scanBoxOffsetXFraction
                             startOffsetY = scanBoxOffsetYFraction
                             view.parent.requestDisallowInterceptTouchEvent(true)
                         }
                         gesture != 0
                     }
                     android.view.MotionEvent.ACTION_MOVE -> {
-                        when (gesture) {
-                            1 -> {
-                                val halfW = scanBoxWidthFraction / 2f
-                                val halfH = scanBoxHeightFraction / 2f
-                                scanBoxOffsetXFraction = (startOffsetX + (event.x - startX) / width.coerceAtLeast(1)).coerceIn(-0.5f + halfW, 0.5f - halfW)
-                                scanBoxOffsetYFraction = (startOffsetY + (event.y - startY) / height.coerceAtLeast(1)).coerceIn(-0.5f + halfH, 0.5f - halfH)
-                            }
-                            2 -> {
-                                scanBoxWidthFraction = (startWidth + 2f * (event.x - startX) / width.coerceAtLeast(1)).coerceIn(0.48f, 0.96f)
-                                scanBoxHeightFraction = (startHeight + 2f * (event.y - startY) / height.coerceAtLeast(1)).coerceIn(0.30f, 0.92f)
-                                scanBoxOffsetXFraction = scanBoxOffsetXFraction.coerceIn(-0.5f + scanBoxWidthFraction / 2f, 0.5f - scanBoxWidthFraction / 2f)
-                                scanBoxOffsetYFraction = scanBoxOffsetYFraction.coerceIn(-0.5f + scanBoxHeightFraction / 2f, 0.5f - scanBoxHeightFraction / 2f)
-                            }
-                            else -> return@setOnTouchListener false
-                        }
+                        if (gesture == 2) {
+                            scanBoxHeightFraction = (startHeight +
+                                2f * (event.y - startY) / height.coerceAtLeast(1)
+                            ).coerceIn(0.30f, 0.92f)
+                            // Jaga bingkai tetap di dalam area chart saat tinggi berubah.
+                            val halfH = scanBoxHeightFraction / 2f
+                            scanBoxOffsetYFraction = startOffsetY.coerceIn(-0.5f + halfH, 0.5f - halfH)
+                        } else return@setOnTouchListener false
                         view.invalidate()
                         true
                     }
                     android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
                         val handled = gesture != 0
+                        if (handled) prefs.edit()
+                            .putFloat("scan_box_height_fraction", scanBoxHeightFraction)
+                            .apply()
                         gesture = 0
                         handled
                     }
@@ -275,12 +265,16 @@ class EngineAnalysisActivity : Activity() {
         root.addView(resultPanel, LinearLayout.LayoutParams(-1, dp(42)).apply {
             topMargin = 0
             bottomMargin = 0
+            marginStart = dp(12)
+            marginEnd = dp(12)
         })
 
         // Scan button berada paling bawah, tepat di atas navigasi, menutup area BUY/SELL.
         root.addView(scanButton, LinearLayout.LayoutParams(-1, dp(54)).apply {
             topMargin = 0
             bottomMargin = dp(2)
+            marginStart = dp(12)
+            marginEnd = dp(12)
         })
 
         // Activity Engine transparan berada di atas MainActivity, sehingga sentuhan tidak
