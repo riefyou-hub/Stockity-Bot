@@ -7,7 +7,7 @@ import java.util.UUID
 
 /** One in-flight Engine capture request; callback is delivered on the main thread. */
 object EngineCaptureCoordinator {
-    data class Result(val requestId: String, val bitmap: Bitmap?, val failure: String?)
+    data class Result(val requestId: String, val bitmap: Bitmap?, val failure: String?, val diagnostics: String = "")
 
     private val handler = Handler(Looper.getMainLooper())
     private var activeId: String? = null
@@ -26,7 +26,7 @@ object EngineCaptureCoordinator {
         return id
     }
 
-    fun complete(requestId: String, bitmap: Bitmap?, failure: String?) {
+    fun complete(requestId: String, bitmap: Bitmap?, failure: String?, diagnostics: String = "") {
         val deliver: ((Result) -> Unit)?
         synchronized(this) {
             if (activeId != requestId) {
@@ -39,7 +39,7 @@ object EngineCaptureCoordinator {
             deliver = callback
             callback = null
         }
-        handler.post { deliver?.invoke(Result(requestId, bitmap, failure)) }
+        handler.post { deliver?.invoke(Result(requestId, bitmap, failure, diagnostics)) }
     }
 
     @Synchronized
