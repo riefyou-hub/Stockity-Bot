@@ -199,12 +199,12 @@ class EngineAnalysisActivity : Activity() {
                     else if (hsv[0] <= 22f || hsv[0] >= 338f) { redPixels++; vividPixels++ }
                 }
             }
-            val detection = CandleDetector.detect(bitmap, timer ?: "", null, null, "engine-independent", 60, age, false)
+            val detection = CandleDetector.detect(bitmap, timer ?: "", null, null, "engine-independent", 60, age, false, minimumCandles = 16)
             val factorCandles = detection.candles.filterNot { it.clippedTop || it.clippedBottom }
             val analysis = MarketAnalysis.evaluate(
                 factorCandles, timer != null, timer ?: "",
                 MarketAnalysis.Config(temporaryMinAgeSeconds = 45, candlePeriodSeconds = 60,
-                    phoneCandleAgeSeconds = age)
+                    phoneCandleAgeSeconds = age, minimumCandles = 16)
             )
             val stage5b = Stage5BAnalysis.evaluate(factorCandles, analysis.atr,
                 analysis.temporaryDecision.contains("ikut"))
@@ -218,7 +218,9 @@ class EngineAnalysisActivity : Activity() {
                 "Candlestick" to candle.strength,
                 "Bollinger + EMA" to bollinger.strength
             )
-            val selected = listOf("Trend", "Price Action", "Support / Resistance", "Momentum", "Candlestick", "Bollinger + EMA")
+            // Bollinger(20) baru ikut voting setelah tersedia 20 candle valid.
+            val selected = listOf("Trend", "Price Action", "Support / Resistance", "Momentum", "Candlestick") +
+                if (factorCandles.size >= 20) listOf("Bollinger + EMA") else emptyList()
             var decision = Stage6Engine.evaluateSelected(strengths, selected, analysis.filterPassed,
                 timer?.let { val p=it.split(":"); p[1].toInt() }, Stage6Engine.DEFAULT_SCORE_DIFFERENCE_POINTS,
                 Stage6Engine.MIN_BUY_SECONDS)
