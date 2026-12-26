@@ -47,6 +47,18 @@ class EngineAnalysisActivity : Activity() {
     private var scanBoxOffsetXFraction = 0f
     private var scanBoxOffsetYFraction = 0f
     private var resultPanelExpanded = false
+    private var scanGuideView: android.view.View? = null
+    private var scanVisualState = "idle"
+    private var scanVisualSignal = "WAIT"
+    private var scanAnimationPhase = 0f
+    private val scanAnimationTick = object : Runnable {
+        override fun run() {
+            if (scanVisualState != "scanning") return
+            scanAnimationPhase += 0.045f
+            scanGuideView?.invalidate()
+            handler.postDelayed(this, 16L)
+        }
+    }
     private val prefs by lazy { getSharedPreferences("engine_analysis_state", MODE_PRIVATE) }
 
     private val marketReceiver = object : BroadcastReceiver() {
@@ -107,9 +119,21 @@ class EngineAnalysisActivity : Activity() {
                 setShadowLayer(dp(7).toFloat(), 0f, 0f, Color.rgb(0, 210, 235))
             }
             private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.argb(220, 0, 235, 245)
+                color = Color.argb(235, 0, 235, 245)
                 strokeWidth = dp(2).toFloat()
                 setShadowLayer(dp(8).toFloat(), 0f, 0f, Color.CYAN)
+            }
+            private val signalRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = dp(2).toFloat() }
+            private val signalAccentPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = dp(3).toFloat(); strokeCap = Paint.Cap.ROUND }
+            private val signalTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                textAlign = Paint.Align.CENTER
+                typeface = Typeface.create("sans-serif", Typeface.BOLD_ITALIC)
+            }
+            private val signalArrowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = dp(7).toFloat()
+                strokeCap = Paint.Cap.ROUND
+                strokeJoin = Paint.Join.ROUND
             }
             override fun onDraw(canvas: Canvas) {
                 super.onDraw(canvas)
@@ -122,7 +146,48 @@ class EngineAnalysisActivity : Activity() {
                 val top = centerY - boxHeight / 2f
                 val bottom = centerY + boxHeight / 2f
                 canvas.drawRoundRect(left, top, right, bottom, dp(14).toFloat(), dp(14).toFloat(), framePaint)
-                canvas.drawLine(left, (top + bottom) / 2f, right, (top + bottom) / 2f, linePaint)
+                when (scanVisualState) {
+                    "scanning" -> {
+                        val travel = ((kotlin.math.sin(scanAnimationPhase.toDouble()) + 1.0) / 2.0).toFloat()
+                        val scanY = top + dp(18) + (bottom - top - dp(36)) * travel
+                        canvas.drawLine(left + dp(2), scanY, right - dp(2), scanY, linePaint)
+                    }
+                    "signal" -> {
+                        val isBuy = scanVisualSignal == "BUY"
+                        val signalColor = if (isBuy) Color.rgb(35, 255, 95) else Color.rgb(255, 76, 83)
+                        val cx = centerX
+                        val cy = (top + bottom) / 2f
+                        val radius = minOf(boxWidth, boxHeight) * 0.205f
+                        val pulse = 1f + 0.025f * kotlin.math.sin(scanAnimationPhase.toDouble()).toFloat()
+                        signalRingPaint.color = Color.argb(145, Color.red(signalColor), Color.green(signalColor), Color.blue(signalColor))
+                        signalRingPaint.setShadowLayer(dp(12).toFloat(), 0f, 0f, signalColor)
+                        signalAccentPaint.color = Color.argb(205, Color.red(signalColor), Color.green(signalColor), Color.blue(signalColor))
+                        signalAccentPaint.setShadowLayer(dp(9).toFloat(), 0f, 0f, signalColor)
+                        signalTextPaint.color = signalColor
+                        signalTextPaint.textSize = dp(37).toFloat()
+                        signalTextPaint.setShadowLayer(dp(12).toFloat(), 0f, 0f, signalColor)
+                        signalArrowPaint.color = signalColor
+                        signalArrowPaint.setShadowLayer(dp(10).toFloat(), 0f, 0f, signalColor)
+                        canvas.drawCircle(cx, cy, radius * pulse, signalRingPaint)
+                        signalAccentPaint.strokeWidth = dp(1).toFloat()
+                        canvas.drawCircle(cx, cy, radius * 0.88f, signalAccentPaint)
+                        signalAccentPaint.strokeWidth = dp(3).toFloat()
+                        canvas.drawArc(cx - radius * 1.08f, cy - radius * 1.08f, cx + radius * 1.08f, cy + radius * 1.08f,
+                            if (isBuy) 205f else 25f, 125f, false, signalAccentPaint)
+                        val arrow = android.graphics.Path().apply {
+                            val direction = if (isBuy) -1f else 1f
+                            val y = cy - radius * 0.08f
+                            moveTo(cx - radius * 0.30f, y + direction * radius * 0.04f)
+                            lineTo(cx, y - direction * radius * 0.25f)
+                            lineTo(cx + radius * 0.30f, y + direction * radius * 0.04f)
+                            moveTo(cx - radius * 0.30f, y + direction * radius * 0.27f)
+                            lineTo(cx, y - direction * radius * 0.02f)
+                            lineTo(cx + radius * 0.30f, y + direction * radius * 0.27f)
+                        }
+                        canvas.drawPath(arrow, signalArrowPaint)
+                        canvas.drawText(scanVisualSignal, cx, cy + radius * 0.58f, signalTextPaint)
+                    }
+                }
                 // Handle tengah bawah hanya mengubah tinggi; lebar bingkai selalu selebar layar.
                 canvas.drawCircle(centerX, bottom, dp(10).toFloat(), linePaint)
             }
@@ -176,6 +241,7 @@ class EngineAnalysisActivity : Activity() {
                 }
             }
         }
+        scanGuideView = scanGuide
         chartStage.addView(scanGuide, android.widget.FrameLayout.LayoutParams(-1, -1))
         root.addView(chartStage, LinearLayout.LayoutParams(-1, 0, 1.0f).apply {
             topMargin = dp(4)
@@ -330,6 +396,12 @@ class EngineAnalysisActivity : Activity() {
     private fun runIndependentScan() {
         if (busy) return
         busy = true
+        scanVisualState = "scanning"
+        scanVisualSignal = "WAIT"
+        scanAnimationPhase = 0f
+        handler.removeCallbacks(scanAnimationTick)
+        handler.post(scanAnimationTick)
+        scanGuideView?.invalidate()
         scanButton.isEnabled = false
         status.text = "Memindai chart pada browser Stockity yang tetap tampil..."
         // MainActivity mempertahankan instance WebView dan EngineWebViewCapture saat
@@ -456,6 +528,11 @@ class EngineAnalysisActivity : Activity() {
                 (60 - age).coerceIn(0, 59), Stage6Engine.DEFAULT_SCORE_DIFFERENCE_POINTS,
                 Stage6Engine.MIN_BUY_SECONDS)
             if (market == "--" || payout == "--") decision = decision.copy(signal = "WAIT", waitReason = "Market/payout belum terbaca")
+            scanVisualState = if (decision.signal == "BUY" || decision.signal == "SELL") "signal" else "neutral"
+            scanVisualSignal = decision.signal
+            scanAnimationPhase = 0f
+            handler.removeCallbacks(scanAnimationTick)
+            scanGuideView?.invalidate()
             val report = buildString {
                 append("HASIL: ${decision.signal}\n")
                 append("Market: $market  |  Payout: $payout\n")
@@ -535,6 +612,9 @@ class EngineAnalysisActivity : Activity() {
     private fun finishScan(message: String) {
         handler.post {
             busy = false
+            handler.removeCallbacks(scanAnimationTick)
+            if (scanVisualState == "scanning") scanVisualState = "idle"
+            scanGuideView?.invalidate()
             scanButton.isEnabled = true
             status.text = message
         }
@@ -546,5 +626,9 @@ class EngineAnalysisActivity : Activity() {
         setPadding(0, dp(5), 0, dp(5))
     }
     private fun dp(value: Int) = (value * resources.displayMetrics.density + 0.5f).toInt()
-    override fun onDestroy() { try { recognizer.close() } catch (_: Exception) {}; super.onDestroy() }
+    override fun onDestroy() {
+        handler.removeCallbacks(scanAnimationTick)
+        try { recognizer.close() } catch (_: Exception) {}
+        super.onDestroy()
+    }
 }
