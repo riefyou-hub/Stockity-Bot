@@ -378,6 +378,9 @@ class MainActivity : Activity() {
             }
         })
         panelSection.addView(actionButton("ENGINE ANALYSIS") {
+            // Engine berjalan sebagai overlay transparan di atas WebView Stockity yang sama.
+            // Pastikan host browser aktif dahulu; halaman Strategi sendiri menyembunyikan browser.
+            navigateToPage?.invoke(1)
             startActivity(Intent(this@MainActivity, EngineAnalysisActivity::class.java))
         })
         analysisSections.add(panelSection)
