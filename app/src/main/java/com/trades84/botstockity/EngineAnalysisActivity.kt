@@ -43,6 +43,9 @@ class EngineAnalysisActivity : Activity() {
     private var payout = "--"
     private var readerStatus = "Menunggu pembacaan market dari Browser Stockity..."
     private var busy = false
+    private var scanBoxWidthFraction = 0.84f
+    private var scanBoxHeightFraction = 0.56f
+    private var resultPanelExpanded = false
     private val prefs by lazy { getSharedPreferences("engine_analysis_state", MODE_PRIVATE) }
 
     private val marketReceiver = object : BroadcastReceiver() {
@@ -118,18 +121,60 @@ class EngineAnalysisActivity : Activity() {
             }
             override fun onDraw(canvas: Canvas) {
                 super.onDraw(canvas)
-                val left = width * 0.08f
-                val right = width * 0.92f
-                val top = height * 0.12f
-                val bottom = height * 0.88f
+                val boxWidth = width * scanBoxWidthFraction
+                val boxHeight = height * scanBoxHeightFraction
+                val left = (width - boxWidth) / 2f
+                val right = left + boxWidth
+                val top = (height - boxHeight) / 2f
+                val bottom = top + boxHeight
                 canvas.drawRoundRect(left, top, right, bottom, dp(14).toFloat(), dp(14).toFloat(), framePaint)
                 canvas.drawLine(left, (top + bottom) / 2f, right, (top + bottom) / 2f, linePaint)
+                // Handle di sudut kanan bawah untuk mengubah lebar dan tinggi kotak scan.
+                canvas.drawCircle(right, bottom, dp(9).toFloat(), linePaint)
             }
-        }.apply { alpha = 0.92f; isClickable = false }
+        }.apply {
+            alpha = 0.92f
+            isClickable = true
+            var startX = 0f
+            var startY = 0f
+            var startWidth = scanBoxWidthFraction
+            var startHeight = scanBoxHeightFraction
+            var resizing = false
+            setOnTouchListener { view, event ->
+                when (event.actionMasked) {
+                    android.view.MotionEvent.ACTION_DOWN -> {
+                        val boxWidth = width * scanBoxWidthFraction
+                        val boxHeight = height * scanBoxHeightFraction
+                        val right = (width + boxWidth) / 2f
+                        val bottom = (height + boxHeight) / 2f
+                        resizing = event.x >= right - dp(34) && event.y >= bottom - dp(34)
+                        if (resizing) {
+                            startX = event.x; startY = event.y
+                            startWidth = scanBoxWidthFraction; startHeight = scanBoxHeightFraction
+                            view.parent.requestDisallowInterceptTouchEvent(true)
+                        }
+                        resizing
+                    }
+                    android.view.MotionEvent.ACTION_MOVE -> {
+                        if (!resizing) return@setOnTouchListener false
+                        scanBoxWidthFraction = (startWidth + 2f * (event.x - startX) / width.coerceAtLeast(1)).coerceIn(0.48f, 0.96f)
+                        scanBoxHeightFraction = (startHeight + 2f * (event.y - startY) / height.coerceAtLeast(1)).coerceIn(0.30f, 0.92f)
+                        view.invalidate()
+                        true
+                    }
+                    android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                        val wasResizing = resizing
+                        resizing = false
+                        wasResizing
+                    }
+                    else -> resizing
+                }
+            }
+        }
         chartStage.addView(scanGuide, android.widget.FrameLayout.LayoutParams(-1, -1))
-        root.addView(chartStage, LinearLayout.LayoutParams(-1, 0, 1.05f).apply {
+        root.addView(chartStage, LinearLayout.LayoutParams(-1, 0, 1.0f).apply {
             topMargin = dp(4)
-            bottomMargin = dp(4)
+            bottomMargin = dp(2)
         })
 
         scanButton = Button(this).apply {
@@ -139,8 +184,8 @@ class EngineAnalysisActivity : Activity() {
             setBackgroundColor(Color.rgb(0, 145, 175))
             setOnClickListener { runIndependentScan() }
         }
-        root.addView(scanButton, LinearLayout.LayoutParams(-1, dp(52)).apply {
-            topMargin = dp(4)
+        root.addView(scanButton, LinearLayout.LayoutParams(-1, dp(54)).apply {
+            topMargin = dp(8)
             bottomMargin = dp(8)
         })
 
@@ -159,9 +204,9 @@ class EngineAnalysisActivity : Activity() {
                 cornerRadius = dp(3).toFloat()
             }
         }
-        resultPanel.addView(panelHandle, LinearLayout.LayoutParams(dp(46), dp(4)).apply {
+        resultPanel.addView(panelHandle, LinearLayout.LayoutParams(dp(56), dp(5)).apply {
             gravity = Gravity.CENTER
-            bottomMargin = dp(7)
+            bottomMargin = dp(5)
         })
         resultPanel.addView(text("HASIL ANALISIS  •  FAKTOR", 12, Color.rgb(35,205,220), true))
         resultView = text(prefs.getString("last_result", "Belum ada hasil scan.") ?: "Belum ada hasil scan.", 11, Color.WHITE)
@@ -181,7 +226,39 @@ class EngineAnalysisActivity : Activity() {
             addView(resultContent)
         }
         resultPanel.addView(resultScroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        root.addView(resultPanel, LinearLayout.LayoutParams(-1, 0, 0.78f).apply {
+        resultScroll.visibility = android.view.View.GONE
+        resultPanel.minimumHeight = dp(34)
+        resultPanel.setOnClickListener {
+            resultPanelExpanded = !resultPanelExpanded
+            resultScroll.visibility = if (resultPanelExpanded) android.view.View.VISIBLE else android.view.View.GONE
+            resultPanel.layoutParams = resultPanel.layoutParams.apply {
+                height = if (resultPanelExpanded) (resources.displayMetrics.heightPixels * 0.42f).toInt() else dp(34)
+                (this as? LinearLayout.LayoutParams)?.weight = 0f
+            }
+            resultPanel.requestLayout()
+        }
+        panelHandle.setOnTouchListener { view, event ->
+            when (event.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    view.tag = event.rawY
+                    true
+                }
+                android.view.MotionEvent.ACTION_UP -> {
+                    val delta = event.rawY - ((view.tag as? Float) ?: event.rawY)
+                    if (kotlin.math.abs(delta) > dp(12)) resultPanelExpanded = delta < 0
+                    else resultPanelExpanded = !resultPanelExpanded
+                    resultScroll.visibility = if (resultPanelExpanded) android.view.View.VISIBLE else android.view.View.GONE
+                    resultPanel.layoutParams = resultPanel.layoutParams.apply {
+                        height = if (resultPanelExpanded) (resources.displayMetrics.heightPixels * 0.42f).toInt() else dp(34)
+                        (this as? LinearLayout.LayoutParams)?.weight = 0f
+                    }
+                    resultPanel.requestLayout()
+                    true
+                }
+                else -> true
+            }
+        }
+        root.addView(resultPanel, LinearLayout.LayoutParams(-1, dp(34)).apply {
             topMargin = dp(2)
             bottomMargin = dp(4)
         })
