@@ -1,3 +1,15 @@
+package com.trades84.botstockity
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
 object EngineCandleDetector {
     fun detect(source: Bitmap, buyTimer: String, chartTopInput: Int? = null, chartBottomInput: Int? = null, boundsSource: String = "proporsi", candlePeriodSeconds: Int = 60, phoneCandleAgeSeconds: Int? = null, internalFiltering: Boolean = false, minimumCandles: Int = if (internalFiltering) 2 else 25): CandleDetectionResult {
         val width = source.width
@@ -77,7 +89,7 @@ object EngineCandleDetector {
         // Node aksesibilitas dan screenshot dapat memakai origin/inset layar berbeda.
         // Jika ROI node menghasilkan kurang dari minimum, ulangi sekali memakai fallback
         // proporsional pada bitmap penuh agar salah skala node tidak mengosongkan deteksi.
-        if (groups.size < 25 && boundsSource == "node") {
+        if (groups.size < minimumCandles.coerceAtLeast(2) && boundsSource == "node") {
             android.util.Log.w("CandleDetector",
                 "ROI node tidak cukup: groups=${groups.size}, top=${top}, bottom=${bottom}, bitmap=${width}x${height}; retry proporsi")
             return detect(source, buyTimer, null, null, "proporsi", candlePeriodSeconds, phoneCandleAgeSeconds, internalFiltering, minimumCandles)
@@ -86,7 +98,7 @@ object EngineCandleDetector {
             "ROI source=${boundsSource}, bounds=${left},${top}-${right},${bottom}, bitmap=${width}x${height}, groups=${groups.size}")
         val minimumGroups = minimumCandles.coerceAtLeast(2)
         if (groups.size < minimumGroups) return failure(
-            if (internalFiltering) "Candle ${groups.size}/25 (butuh 25), perkecil chart dengan tombol -"
+            if (internalFiltering) "Candle ${groups.size}/${minimumGroups} (butuh ${minimumGroups}), perkecil chart dengan tombol -"
             else "Data candle kurang: terdeteksi ${groups.size}, minimum ${minimumGroups} (ROI ${boundsSource} y=${top}..${bottom})"
         )
 
