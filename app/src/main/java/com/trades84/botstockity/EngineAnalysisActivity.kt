@@ -194,8 +194,8 @@ class EngineAnalysisActivity : Activity() {
         val bitmap = frame.bitmap
         val bands = countMiddleBandPixels(bitmap)
         val savedUri = saveCapture(bitmap)
-        showCaptureThumbnail(bitmap)
         if (bands < 20) {
+            showCaptureThumbnail(bitmap)
             finishScan("GAGAL CAPTURE: chart tidak tertangkap (metode " + frame.method + ")\\nPiksel candle pita 10-90%: " + bands +
                 "\\nPNG: " + (savedUri ?: "gagal disimpan") + "\\n" + captureDiagnostics(frame))
             if (!bitmap.isRecycled) bitmap.recycle()
@@ -238,6 +238,7 @@ class EngineAnalysisActivity : Activity() {
             // Read-only comparison on the identical bitmap; do not modify the Internal detector.
             val internalDetection = CandleDetector.detect(bitmap, timer ?: "", null, null, "engine-capture-compare", 60, age, true)
             val detection = if (engineDetection.candles.isEmpty() && internalDetection.candles.isNotEmpty()) internalDetection else engineDetection
+            showCaptureThumbnail(internalDetection.annotated ?: engineDetection.annotated ?: bitmap)
             if (detection.candles.isEmpty()) {
                 finishScan("GAGAL DETEKSI: piksel chart tertangkap, tetapi kedua detektor belum menemukan candle. Tidak ada sinyal WAIT 50/50 yang dibuat.")
                 return
@@ -292,7 +293,7 @@ class EngineAnalysisActivity : Activity() {
                 append("Bollinger+EMA: %B=${bollinger.diagnostics["percentB"]}; bandwidth=${bollinger.diagnostics["bandwidth"]}; EMA21=${bollinger.diagnostics["ema21"]}; candle=${bollinger.diagnostics["candleCount"]}; ${bollinger.label}; ${bollinger.detail}\n")
             }
             var decision = Stage6Engine.evaluateSelected(strengths, selected, analysis.filterPassed,
-                timer?.let { val p=it.split(":"); p[1].toInt() }, Stage6Engine.DEFAULT_SCORE_DIFFERENCE_POINTS,
+                (60 - age).coerceIn(0, 59), Stage6Engine.DEFAULT_SCORE_DIFFERENCE_POINTS,
                 Stage6Engine.MIN_BUY_SECONDS)
             if (market == "--" || payout == "--") decision = decision.copy(signal = "WAIT", waitReason = "Market/payout belum terbaca")
             val report = buildString {
