@@ -70,65 +70,147 @@ class EngineAnalysisActivity : Activity() {
         window.navigationBarColor = Color.rgb(10, 17, 29)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(16), dp(18), dp(18))
+            setPadding(dp(12), dp(8), dp(12), dp(8))
             setBackgroundColor(Color.TRANSPARENT)
         }
-        root.addView(text("ENGINE ANALISIS", 23, Color.rgb(35,205,220), true))
-        root.addView(text("Pemindaian mandiri • Browser Stockity yang sama", 12, 0xff9baabe.toInt()))
+
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        header.addView(text("ENGINE ANALISIS", 20, Color.rgb(35,205,220), true),
+            LinearLayout.LayoutParams(0, -2, 1f))
+        header.addView(text("Build Engine: 4652dc5", 9, 0xff9baabe.toInt()))
+        root.addView(header)
+        root.addView(text("Pemindaian mandiri • Browser Stockity yang sama", 10, 0xff9baabe.toInt()))
+
         val marketPrefs = getSharedPreferences("engine_market_state", MODE_PRIVATE)
         market = marketPrefs.getString("market", "--") ?: "--"
         payout = marketPrefs.getString("payout", "--") ?: "--"
         val lastReadAt = marketPrefs.getLong("read_at", 0L)
-        if (lastReadAt > 0L && System.currentTimeMillis() - lastReadAt < 15000L) readerStatus = "Market tersimpan dari pembacaan terbaru"
-        marketView = text("$market  •  PAYOUT $payout", 14, Color.WHITE, true)
-        marketView.setPadding(0, dp(18), 0, dp(12))
+        if (lastReadAt > 0L && System.currentTimeMillis() - lastReadAt < 15000L) {
+            readerStatus = "Market tersimpan dari pembacaan terbaru"
+        }
+        marketView = text("$market  •  PAYOUT $payout", 13, Color.WHITE, true)
+        marketView.setPadding(0, dp(5), 0, dp(3))
         root.addView(marketView)
-        status = text(readerStatus, 12, 0xff9baabe.toInt())
+
+        status = text(readerStatus, 10, 0xff9baabe.toInt())
         root.addView(status)
-        root.addView(text("Build Engine: 4652dc5", 10, 0xff71869d.toInt()))
+
+        // Area ini transparan: chart tetap berasal dari WebView Stockity yang sudah ada.
+        // Lapisan scan hanya menggambar bingkai dan garis di atas chart, bukan membuat chart baru.
+        val chartStage = android.widget.FrameLayout(this).apply {
+            setBackgroundColor(Color.TRANSPARENT)
+            isClickable = false
+        }
+        val scanGuide = object : android.view.View(this) {
+            private val framePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.rgb(0, 225, 239)
+                style = Paint.Style.STROKE
+                strokeWidth = dp(2).toFloat()
+                setShadowLayer(dp(7).toFloat(), 0f, 0f, Color.rgb(0, 210, 235))
+            }
+            private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.argb(220, 0, 235, 245)
+                strokeWidth = dp(2).toFloat()
+                setShadowLayer(dp(8).toFloat(), 0f, 0f, Color.CYAN)
+            }
+            override fun onDraw(canvas: Canvas) {
+                super.onDraw(canvas)
+                val left = width * 0.08f
+                val right = width * 0.92f
+                val top = height * 0.12f
+                val bottom = height * 0.88f
+                canvas.drawRoundRect(left, top, right, bottom, dp(14).toFloat(), dp(14).toFloat(), framePaint)
+                canvas.drawLine(left, (top + bottom) / 2f, right, (top + bottom) / 2f, linePaint)
+            }
+        }.apply { alpha = 0.92f; isClickable = false }
+        chartStage.addView(scanGuide, android.widget.FrameLayout.LayoutParams(-1, -1))
+        root.addView(chartStage, LinearLayout.LayoutParams(-1, 0, 1.05f).apply {
+            topMargin = dp(4)
+            bottomMargin = dp(4)
+        })
+
         scanButton = Button(this).apply {
-            text = "SCAN ENGINE SEKARANG"
+            text = "⌗   SCAN ENGINE"
+            textSize = 16f
             setTextColor(Color.WHITE)
-            setBackgroundColor(Color.rgb(0, 135, 170))
+            setBackgroundColor(Color.rgb(0, 145, 175))
             setOnClickListener { runIndependentScan() }
         }
-        root.addView(scanButton, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(14) })
-        capturePreview = ImageView(this).apply { adjustViewBounds = true; scaleType = ImageView.ScaleType.FIT_CENTER; visibility = android.view.View.GONE }
-        root.addView(capturePreview, LinearLayout.LayoutParams(-1, dp(150)).apply { topMargin = dp(10) })
-        resultView = text(prefs.getString("last_result", "Belum ada hasil scan.") ?: "Belum ada hasil scan.", 13, Color.WHITE)
-        resultView.setPadding(dp(12), dp(14), dp(12), dp(14))
-        resultView.background = android.graphics.drawable.GradientDrawable().apply {
-            setColor(Color.rgb(17,29,46)); cornerRadius = dp(14).toFloat()
-            setStroke(dp(1), Color.rgb(43,61,82))
+        root.addView(scanButton, LinearLayout.LayoutParams(-1, dp(52)).apply {
+            topMargin = dp(4)
+            bottomMargin = dp(8)
+        })
+
+        val resultPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), dp(8), dp(10), dp(6))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xee101e30.toInt())
+                cornerRadius = dp(16).toFloat()
+                setStroke(dp(1), Color.rgb(44, 76, 101))
+            }
         }
-        val scroll = ScrollView(this).apply { addView(resultView) }
-        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(14) })
+        val panelHandle = android.view.View(this).apply {
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.rgb(190, 210, 225))
+                cornerRadius = dp(3).toFloat()
+            }
+        }
+        resultPanel.addView(panelHandle, LinearLayout.LayoutParams(dp(46), dp(4)).apply {
+            gravity = Gravity.CENTER
+            bottomMargin = dp(7)
+        })
+        resultPanel.addView(text("HASIL ANALISIS  •  FAKTOR", 12, Color.rgb(35,205,220), true))
+        resultView = text(prefs.getString("last_result", "Belum ada hasil scan.") ?: "Belum ada hasil scan.", 11, Color.WHITE)
+        resultView.setPadding(dp(8), dp(8), dp(8), dp(8))
+        capturePreview = ImageView(this).apply {
+            adjustViewBounds = true
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            visibility = android.view.View.GONE
+        }
+        val resultContent = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(capturePreview, LinearLayout.LayoutParams(-1, dp(130)))
+            addView(resultView, LinearLayout.LayoutParams(-1, -2))
+        }
+        val resultScroll = ScrollView(this).apply {
+            isFillViewport = false
+            addView(resultContent)
+        }
+        resultPanel.addView(resultScroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(resultPanel, LinearLayout.LayoutParams(-1, 0, 0.78f).apply {
+            topMargin = dp(2)
+            bottomMargin = dp(4)
+        })
+
         val bottomNav = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(dp(5), dp(4), dp(5), dp(5))
+            setPadding(dp(5), dp(2), dp(5), dp(2))
             setBackgroundColor(Color.rgb(13, 23, 39))
-            elevation = dp(10).toFloat()
+            elevation = dp(8).toFloat()
         }
         val navLabels = listOf("BERANDA", "STOCKITY", "STRATEGI", "ENGINE", "RIWAYAT", "PENGATURAN")
         navLabels.forEachIndexed { index, title ->
             val item = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                setPadding(dp(2), dp(7), dp(2), dp(7))
-                layoutParams = LinearLayout.LayoutParams(0, dp(62), 1f).apply {
+                setPadding(dp(1), dp(5), dp(1), dp(5))
+                layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f).apply {
                     setMargins(dp(1), 0, dp(1), 0)
                 }
-                val label = TextView(this@EngineAnalysisActivity).apply {
+                addView(TextView(this@EngineAnalysisActivity).apply {
                     text = title
-                    textSize = 8.5f
+                    textSize = 7.5f
                     gravity = Gravity.CENTER
                     setTextColor(if (index == 3) Color.rgb(35,205,220) else 0xff9aaabd.toInt())
-                }
-                addView(label)
+                })
                 setBackground(android.graphics.drawable.GradientDrawable().apply {
                     setColor(if (index == 3) Color.rgb(22,48,68) else Color.TRANSPARENT)
-                    cornerRadius = dp(10).toFloat()
+                    cornerRadius = dp(9).toFloat()
                 })
                 setOnClickListener {
                     if (index == 3) return@setOnClickListener
@@ -144,7 +226,7 @@ class EngineAnalysisActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.TRANSPARENT)
             addView(root, LinearLayout.LayoutParams(-1, 0, 1f))
-            addView(bottomNav, LinearLayout.LayoutParams(-1, dp(70)))
+            addView(bottomNav, LinearLayout.LayoutParams(-1, dp(54)))
         }
         setContentView(screen)
     }
