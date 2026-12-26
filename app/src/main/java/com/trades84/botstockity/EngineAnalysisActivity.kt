@@ -203,7 +203,7 @@ class EngineAnalysisActivity : Activity() {
             val factorCandles = detection.candles.filterNot { it.clippedTop || it.clippedBottom }
             val analysis = EngineMarketAnalysis.evaluate(
                 factorCandles, timer != null, timer ?: "",
-                MarketAnalysis.Config(temporaryMinAgeSeconds = 45, candlePeriodSeconds = 60,
+                EngineMarketAnalysis.Config(temporaryMinAgeSeconds = 45, candlePeriodSeconds = 60,
                     phoneCandleAgeSeconds = age, minimumCandles = 16)
             )
             val stage5b = Stage5BAnalysis.evaluate(factorCandles, analysis.atr,
