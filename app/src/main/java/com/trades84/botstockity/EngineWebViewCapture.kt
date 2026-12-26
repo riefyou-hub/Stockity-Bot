@@ -94,15 +94,44 @@ object EngineWebViewCapture {
             // dapat menghasilkan bitmap kosong untuk canvas/WebGL; PixelCopy membaca buffer
             // Window MainActivity yang tetap hidup di belakang halaman Engine.
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                // PixelCopy Window harus dibaca dalam koordinat window yang konsisten.
+                // Sebelumnya sourceRect langsung memakai ukuran/posisi WebView; pada beberapa
+                // perangkat hasil crop bergeser sehingga ROI hanya melihat area bawah layar.
+                // Ambil seluruh buffer window dahulu, lalu crop WebView menggunakan koordinat
+                // yang sama (getLocationInWindow) agar chart tidak tertukar dengan kontrol bawah.
+                val decor = activity.window.decorView
+                val windowWidth = decor.width
+                val windowHeight = decor.height
                 val location = IntArray(2)
                 webView.getLocationInWindow(location)
-                val sourceRect = Rect(location[0], location[1],
-                    location[0] + width, location[1] + height)
                 try {
-                    PixelCopy.request(activity.window, sourceRect, output, { result ->
-                        if (result == PixelCopy.SUCCESS) deliver(output, null)
-                        else {
-                            // Fallback untuk perangkat yang tidak dapat PixelCopy Window.
+                    if (windowWidth <= 0 || windowHeight <= 0) {
+                        throw IllegalStateException("Ukuran window tidak valid: ${windowWidth}x${windowHeight}")
+                    }
+                    val windowBitmap = Bitmap.createBitmap(windowWidth, windowHeight, Bitmap.Config.ARGB_8888)
+                    val windowRect = Rect(0, 0, windowWidth, windowHeight)
+                    PixelCopy.request(activity.window, windowRect, windowBitmap, { result ->
+                        if (result == PixelCopy.SUCCESS) {
+                            val cropRect = Rect(location[0], location[1],
+                                location[0] + width, location[1] + height)
+                            val clipped = Rect(cropRect)
+                            if (clipped.intersect(0, 0, windowBitmap.width, windowBitmap.height) &&
+                                clipped.width() > 0 && clipped.height() > 0) {
+                                try {
+                                    val cropped = Bitmap.createBitmap(windowBitmap, clipped.left, clipped.top,
+                                        clipped.width(), clipped.height())
+                                    windowBitmap.recycle()
+                                    deliver(cropped, null)
+                                } catch (error: Exception) {
+                                    windowBitmap.recycle()
+                                    deliver(null, "Crop WebView dari PixelCopy gagal: ${error.message}")
+                                }
+                            } else {
+                                windowBitmap.recycle()
+                                deliver(null, "Posisi WebView di luar buffer window: ${cropRect}")
+                            }
+                        } else {
+                            windowBitmap.recycle()
                             try {
                                 val fallback = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
                                 webView.draw(Canvas(fallback))
