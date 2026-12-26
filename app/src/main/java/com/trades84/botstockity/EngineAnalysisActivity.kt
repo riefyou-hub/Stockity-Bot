@@ -73,7 +73,7 @@ class EngineAnalysisActivity : Activity() {
         window.navigationBarColor = Color.rgb(10, 17, 29)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(0), dp(12), dp(70))
+            setPadding(dp(12), dp(0), dp(12), dp(66))
             setBackgroundColor(Color.TRANSPARENT)
         }
 
@@ -268,7 +268,7 @@ class EngineAnalysisActivity : Activity() {
                 else -> true
             }
         }
-        root.addView(resultPanel, LinearLayout.LayoutParams(-1, dp(34)).apply {
+        root.addView(resultPanel, LinearLayout.LayoutParams(-1, dp(42)).apply {
             topMargin = dp(2)
             bottomMargin = dp(4)
         })
