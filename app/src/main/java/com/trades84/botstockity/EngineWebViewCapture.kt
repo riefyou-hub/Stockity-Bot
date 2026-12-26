@@ -90,7 +90,7 @@ object EngineWebViewCapture {
                     if (!output.isRecycled) output.recycle()
                     callback(null, error ?: "Capture chart kosong")
                 } else {
-                    callback(EngineWebViewFrame(bitmap, width, height, height,
+                    callback(EngineWebViewFrame(bitmap, width, height, bitmap.height,
                         SystemClock.elapsedRealtime() - startedAt), null)
                 }
             }
@@ -142,28 +142,49 @@ object EngineWebViewCapture {
                     return@post
                 }
 
+                fun drawWebViewFallback(reason: String) {
+                    try {
+                        // Fallback untuk Window yang tidak mempunyai backing surface.
+                        // Gambar langsung instance WebView Stockity yang sama; tidak
+                        // mengubah atau menyentuh konfigurasi panel Internal/External.
+                        val fallback = Bitmap.createBitmap(width, visibleHeight, Bitmap.Config.ARGB_8888)
+                        val canvas = Canvas(fallback)
+                        canvas.clipRect(0, 0, width, visibleHeight)
+                        webView.draw(canvas)
+                        deliver(fallback, null)
+                    } catch (fallbackError: Exception) {
+                        deliver(null, "$reason; fallback WebView.draw gagal: ${fallbackError.message}")
+                    }
+                }
+
                 val bitmap = Bitmap.createBitmap(
                     sourceRect.width(), sourceRect.height(), Bitmap.Config.ARGB_8888
                 )
-                PixelCopy.request(activity.window, sourceRect, bitmap, { result ->
-                    if (result == PixelCopy.SUCCESS) {
-                        inFlight.set(false)
-                        callback(EngineWebViewFrame(bitmap, viewWidth, viewHeight,
-                            sourceRect.height(), SystemClock.elapsedRealtime() - startedAt), null)
-                    } else {
-                        bitmap.recycle()
-                        val reason = when (result) {
-                            PixelCopy.ERROR_TIMEOUT -> "PixelCopy timeout"
-                            PixelCopy.ERROR_SOURCE_NO_DATA -> "PixelCopy belum menerima frame WebView"
-                            PixelCopy.ERROR_SOURCE_INVALID -> "Sumber Window PixelCopy tidak valid"
-                            PixelCopy.ERROR_DESTINATION_INVALID -> "Bitmap tujuan PixelCopy tidak valid"
-                            else -> "PixelCopy gagal (kode $result)"
+                try {
+                    PixelCopy.request(activity.window, sourceRect, bitmap, { result ->
+                        if (result == PixelCopy.SUCCESS) {
+                            inFlight.set(false)
+                            callback(EngineWebViewFrame(bitmap, viewWidth, viewHeight,
+                                sourceRect.height(), SystemClock.elapsedRealtime() - startedAt), null)
+                        } else {
+                            bitmap.recycle()
+                            val reason = when (result) {
+                                PixelCopy.ERROR_TIMEOUT -> "PixelCopy timeout"
+                                PixelCopy.ERROR_SOURCE_NO_DATA -> "PixelCopy belum menerima frame WebView"
+                                PixelCopy.ERROR_SOURCE_INVALID -> "Sumber Window PixelCopy tidak valid"
+                                PixelCopy.ERROR_DESTINATION_INVALID -> "Bitmap tujuan PixelCopy tidak valid"
+                                else -> "PixelCopy gagal (kode $result)"
+                            }
+                            drawWebViewFallback(reason)
                         }
-                        deliver(null, reason)
-                    }
-                }, mainHandler)
+                    }, mainHandler)
+                } catch (pixelCopyError: Exception) {
+                    bitmap.recycle()
+                    drawWebViewFallback("PixelCopy Engine gagal: ${pixelCopyError.message ?: pixelCopyError.javaClass.simpleName}")
+                }
             } catch (error: Exception) {
-                deliver(null, "PixelCopy Engine gagal: ${error.message ?: error.javaClass.simpleName}")
+                // Jika gagal sebelum PixelCopy dibuat, laporkan penyebab aslinya.
+                deliver(null, "Capture Engine gagal: ${error.message ?: error.javaClass.simpleName}")
             }
         }
     }
