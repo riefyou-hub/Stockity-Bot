@@ -85,7 +85,7 @@ class EngineAnalysisActivity : Activity() {
         root.addView(marketView)
         status = text(readerStatus, 12, 0xff9baabe.toInt())
         root.addView(status)
-        root.addView(text("Build Engine: b1d5136", 10, 0xff71869d.toInt()))
+        root.addView(text("Build Engine: 4652dc5", 10, 0xff71869d.toInt()))
         scanButton = Button(this).apply {
             text = "SCAN ENGINE SEKARANG"
             setTextColor(Color.WHITE)
