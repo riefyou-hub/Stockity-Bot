@@ -418,42 +418,6 @@ class EngineAnalysisActivity : Activity() {
         }
         screenshotSaveRow.addView(screenshotSaveSwitch, LinearLayout.LayoutParams(-2, dp(44)))
 
-        outcomeRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(6), dp(4), dp(6), dp(4))
-        }
-        listOf("WIN" to "MENANG", "LOSS" to "KALAH", "BATAL" to "BATAL").forEach { (label, outcome) ->
-            outcomeRow.addView(Button(this).apply {
-                text = label
-                textSize = 10f
-                isAllCaps = false
-                setTextColor(Color.WHITE)
-                setOnClickListener {
-                    AdaptiveFactorWeights.recordOutcome(prefs, outcome)
-                    val statsKey = when (outcome) {
-                        "MENANG" -> "engine_stats_win"
-                        "KALAH" -> "engine_stats_loss"
-                        else -> "engine_stats_cancel"
-                    }
-                    prefs.edit().putInt(statsKey, statCount(statsKey) + 1).apply()
-                    refreshEngineStats()
-                    // Setelah WIN/LOSS/BATAL dikonfirmasi, hilangkan visual BUY/SELL dari chart.
-                    scanVisualState = "idle"
-                    scanVisualSignal = "WAIT"
-                    scanPendingVisualState = null
-                    scanGuideView?.invalidate()
-                    outcomeRow.visibility = if (AdaptiveFactorWeights.hasPending(prefs)) android.view.View.VISIBLE else android.view.View.GONE
-                    val count = AdaptiveFactorWeights.sampleCount(prefs)
-                    android.widget.Toast.makeText(this@EngineAnalysisActivity,
-                        if (outcome == "BATAL") "Hasil dibatalkan; tidak melatih bobot." else "Hasil Engine tersimpan. Sampel pembelajaran: $count",
-                        android.widget.Toast.LENGTH_LONG).show()
-                    status.text = if (count < 20) "Bobot awal seimbang • butuh 20 hasil WIN/LOSS (saat ini $count)" else "Bobot adaptif diperbarui dari $count hasil Engine"
-                }
-            }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(4) })
-        }
-        outcomeRow.visibility = if (AdaptiveFactorWeights.hasPending(prefs)) android.view.View.VISIBLE else android.view.View.GONE
-
         // Statistik hasil yang dikonfirmasi di Engine; disimpan terpisah dari data pembelajaran.
         fun statCount(key: String) = prefs.getInt(key, 0).coerceAtLeast(0)
         lateinit var winStat: TextView
@@ -522,6 +486,44 @@ class EngineAnalysisActivity : Activity() {
         }
         engineStatsCard.addView(totalStat)
         refreshEngineStats()
+
+
+        outcomeRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(6), dp(4), dp(6), dp(4))
+        }
+        listOf("WIN" to "MENANG", "LOSS" to "KALAH", "BATAL" to "BATAL").forEach { (label, outcome) ->
+            outcomeRow.addView(Button(this).apply {
+                text = label
+                textSize = 10f
+                isAllCaps = false
+                setTextColor(Color.WHITE)
+                setOnClickListener {
+                    AdaptiveFactorWeights.recordOutcome(prefs, outcome)
+                    val statsKey = when (outcome) {
+                        "MENANG" -> "engine_stats_win"
+                        "KALAH" -> "engine_stats_loss"
+                        else -> "engine_stats_cancel"
+                    }
+                    prefs.edit().putInt(statsKey, statCount(statsKey) + 1).apply()
+                    refreshEngineStats()
+                    // Setelah WIN/LOSS/BATAL dikonfirmasi, hilangkan visual BUY/SELL dari chart.
+                    scanVisualState = "idle"
+                    scanVisualSignal = "WAIT"
+                    scanPendingVisualState = null
+                    scanGuideView?.invalidate()
+                    outcomeRow.visibility = if (AdaptiveFactorWeights.hasPending(prefs)) android.view.View.VISIBLE else android.view.View.GONE
+                    val count = AdaptiveFactorWeights.sampleCount(prefs)
+                    android.widget.Toast.makeText(this@EngineAnalysisActivity,
+                        if (outcome == "BATAL") "Hasil dibatalkan; tidak melatih bobot." else "Hasil Engine tersimpan. Sampel pembelajaran: $count",
+                        android.widget.Toast.LENGTH_LONG).show()
+                    status.text = if (count < 20) "Bobot awal seimbang • butuh 20 hasil WIN/LOSS (saat ini $count)" else "Bobot adaptif diperbarui dari $count hasil Engine"
+                }
+            }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(4) })
+        }
+        outcomeRow.visibility = if (AdaptiveFactorWeights.hasPending(prefs)) android.view.View.VISIBLE else android.view.View.GONE
+
 
         val resultContent = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
