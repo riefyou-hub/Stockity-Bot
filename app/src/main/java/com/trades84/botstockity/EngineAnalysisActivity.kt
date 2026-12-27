@@ -46,6 +46,7 @@ class EngineAnalysisActivity : Activity() {
     private lateinit var factorTable: android.widget.TableLayout
     private lateinit var resultDetailView: TextView
     private lateinit var detailToggle: TextView
+    private lateinit var resultScroll: ScrollView
     private var rawDetailsExpanded = false
     private lateinit var scanButton: Button
     private var market = "--"
@@ -380,7 +381,7 @@ class EngineAnalysisActivity : Activity() {
         }
 
         renderProfessionalReport(prefs.getString("last_result", "Belum ada hasil scan.") ?: "Belum ada hasil scan.")
-        val resultScroll = ScrollView(this).apply {
+        resultScroll = ScrollView(this).apply {
             isFillViewport = false
             addView(resultContent)
         }
@@ -391,6 +392,7 @@ class EngineAnalysisActivity : Activity() {
             resultPanelExpanded = !resultPanelExpanded
             resultScroll.visibility = if (resultPanelExpanded) android.view.View.VISIBLE else android.view.View.GONE
             resultHeading.visibility = if (resultPanelExpanded) android.view.View.VISIBLE else android.view.View.GONE
+            if (resultPanelExpanded) resultScroll.post { resultScroll.scrollTo(0, 0) }
             resultPanel.layoutParams = resultPanel.layoutParams.apply {
                 height = if (resultPanelExpanded) (resources.displayMetrics.heightPixels * 0.42f).toInt() else dp(34)
                 (this as? LinearLayout.LayoutParams)?.weight = 0f
@@ -409,6 +411,7 @@ class EngineAnalysisActivity : Activity() {
                     else resultPanelExpanded = !resultPanelExpanded
                     resultScroll.visibility = if (resultPanelExpanded) android.view.View.VISIBLE else android.view.View.GONE
                     resultHeading.visibility = if (resultPanelExpanded) android.view.View.VISIBLE else android.view.View.GONE
+                    if (resultPanelExpanded) resultScroll.post { resultScroll.scrollTo(0, 0) }
                     resultPanel.layoutParams = resultPanel.layoutParams.apply {
                         height = if (resultPanelExpanded) (resources.displayMetrics.heightPixels * 0.42f).toInt() else dp(34)
                         (this as? LinearLayout.LayoutParams)?.weight = 0f
@@ -801,6 +804,7 @@ private fun renderProfessionalReport(raw: String) {
     detailToggle.visibility = android.view.View.VISIBLE
     factorTable.visibility = android.view.View.VISIBLE
     resultDetailView.visibility = android.view.View.GONE
+    if (::resultScroll.isInitialized) resultScroll.post { resultScroll.scrollTo(0, 0) }
 }
 
     private fun countMiddleBandPixels(bitmap: Bitmap): Int {
