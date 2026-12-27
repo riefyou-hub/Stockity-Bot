@@ -374,8 +374,9 @@ class EngineAnalysisActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             addView(capturePreview, LinearLayout.LayoutParams(-1, dp(130)))
             addView(resultView, LinearLayout.LayoutParams(-1, -2))
-            addView(summaryTable, LinearLayout.LayoutParams(-1, -2))
+            // Tampilkan 10 faktor lebih dahulu agar langsung terlihat saat panel dibuka.
             addView(factorTable, LinearLayout.LayoutParams(-1, -2))
+            addView(summaryTable, LinearLayout.LayoutParams(-1, -2))
             addView(detailToggle, LinearLayout.LayoutParams(-1, -2))
             addView(resultDetailView, LinearLayout.LayoutParams(-1, -2))
         }
