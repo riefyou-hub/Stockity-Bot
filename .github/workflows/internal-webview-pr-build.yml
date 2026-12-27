@@ -5,7 +5,7 @@ on:
   push:
     branches: [ fix/v0464-from-v01460-timer-only, restore/v0498-as-v0505, feature/v0506-independent-mode-statistics, feature/v0507-active-factor-statistics, feature/v0508-clean-dashboard-header, feature/v0509-performance-navigation, feature/v0510-panel-labels-strategi, feature/v0511-internal-browser-swipe-back, feature/v0514-external-factors-from-v0511, fix/internal-entry-close-winloss-v0524, feature/internal-favorite-strategies-v0525, feature/internal-manual-outcome-v0526, fix/internal-outcome-buttons-v0527, fix/internal-autoscan-unclassified-v0528, fix/internal-dialog-button-ripple-v0529, feature/internal-signal-summary-layout-v0530, feature/internal-factor-dropdown-v0531, fix/internal-factor-dropdown-v0532, fix/internal-factor-dialog-window-v0533, fix/external-dialog-match-internal-v0534, fix/external-factor-dialog-match-internal-v0535, fix/external-manual-winloss-only-v0536, fix/external-csv-audit-v0537, fix/internal-csv-audit-v0538, fix/internal-market-reader-v0539, fix/internal-market-reader-v0540, fix/internal-market-reader-v0541, fix/internal-market-diagnostics-dialog-v0542, feature/automatic-calculator-v0556, fix/automatic-calculator-v0557, fix/automatic-calculator-v0558, feature/riefyou-identity-v0559, fix/internal-browser-keep-screen-on-v0560 ]
   pull_request:
-    branches: [ main ]
+    branches: [ main, restore/v021-run122-baseline ]
     paths:
       - "app/**"
       - "*.gradle.kts"
@@ -20,8 +20,8 @@ jobs:
     runs-on: ubuntu-latest
     env:
       HAS_SIGNING_KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
-      APP_VERSION: "0.21"
-      APP_VERSION_CODE: "572"
+      APP_VERSION: "0.22"
+      APP_VERSION_CODE: "573"
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -49,7 +49,7 @@ jobs:
           test -s "$RUNNER_TEMP/release-key.jks"
       - name: Verify external signal dialog matches internal layout contract
         env:
-          BASE_SHA: ae8da149842722fee416be94dc5e4a7e7f7d6311
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
           if [[ "$GITHUB_HEAD_REF" == "feature/vps-signal-panel-ui" || "$GITHUB_HEAD_REF" == "restore/v020-run109-to-v021" || "$GITHUB_REF_NAME" == "feature/vps-signal-panel-ui" || "$GITHUB_HEAD_REF" == "restore/v020-run109-to-v021" ]]; then
@@ -183,7 +183,7 @@ jobs:
           test -n "$ACTUAL_APP_ID"
           echo "CURRENT_CERT_SHA256=$CURRENT_FP"
           echo "APK_APPLICATION_ID=$ACTUAL_APP_ID"
-          if [[ "${GITHUB_HEAD_REF:-}" == "feature/vps-signal-panel-ui" || "$GITHUB_HEAD_REF" == "restore/v020-run109-to-v021" || "$GITHUB_REF_NAME" == "feature/vps-signal-panel-ui" || "$GITHUB_HEAD_REF" == "restore/v020-run109-to-v021" ]]; then
+          if [[ "${GITHUB_HEAD_REF:-}" == "feature/vps-signal-panel-ui" || "$GITHUB_HEAD_REF" == "restore/v020-run109-to-v021" || "$GITHUB_HEAD_REF" == "restore/v021-run122-to-v022" || "$GITHUB_REF_NAME" == "feature/vps-signal-panel-ui" || "$GITHUB_HEAD_REF" == "restore/v020-run109-to-v021" || "$GITHUB_REF_NAME" == "restore/v021-run122-to-v022" ]]; then
             test "$ACTUAL_APP_ID" = "com.riefyou.stockitybot"
             if [ "$ACTUAL_APP_ID" = "com.trades84.botstockity" ]; then
               echo "::error::VPS test APK must keep a separate applicationId from the Trade84 installation."
