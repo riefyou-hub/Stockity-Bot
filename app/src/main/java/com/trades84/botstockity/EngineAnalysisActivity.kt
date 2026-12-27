@@ -791,9 +791,20 @@ private fun renderProfessionalReport(raw: String) {
         resultDetailView.visibility = android.view.View.GONE
         return
     }
+    val factorNamesForSummary = listOf(
+        "Trend", "Price Action", "Support / Resistance", "Momentum", "Candlestick",
+        "Bollinger + EMA", "RSI (14)", "MACD (12,26,9)", "Stochastic (14,3,3)", "ADX (14)"
+    )
+    // Bobot faktor tetap dibaca untuk kolom tabel, tetapi daftar bobot terpisah disembunyikan.
     val summaryLines = raw.substring(0, headingAt).lines()
         .map { it.trim() }
-        .filter { it.isNotBlank() && !it.startsWith("HASIL ANALISIS") }
+        .filter { line ->
+            line.isNotBlank() &&
+                !line.startsWith("HASIL ANALISIS") &&
+                !line.startsWith("Model 10 faktor") &&
+                !line.startsWith("BOBOT AKTIF") &&
+                factorNamesForSummary.none { line.startsWith("$it:") }
+        }
     summaryLines.forEach { line ->
         val splitAt = line.indexOf(':')
         val label = if (splitAt > 0) line.substring(0, splitAt).trim() else "INFO"
