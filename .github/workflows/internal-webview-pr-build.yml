@@ -185,7 +185,16 @@ jobs:
           test -n "$ACTUAL_APP_ID"
           echo "CURRENT_CERT_SHA256=$CURRENT_FP"
           echo "APK_APPLICATION_ID=$ACTUAL_APP_ID"
-          if [[ "${GITHUB_HEAD_REF:-}" == "feature/vps-signal-panel-ui" || "$GITHUB_REF_NAME" == "feature/vps-signal-panel-ui" ]]; then
+          if [[ "${GITHUB_HEAD_REF:-}" == "ui/engine-header-compact" || "$GITHUB_REF_NAME" == "ui/engine-header-compact" ]]; then
+            test "$ACTUAL_APP_ID" = "com.riefyou.stockitybot"
+            EXPECTED_UI_CERT_SHA256="e9db9a774a29d5e2a7b3ef2d4492115bcb8883637e12cfca414df7fed2ca8859"
+            echo "EXPECTED_UI_CERT_SHA256=$EXPECTED_UI_CERT_SHA256"
+            if [ "$CURRENT_FP" != "$EXPECTED_UI_CERT_SHA256" ]; then
+              echo "::error::Engine UI APK must use the established RiefYou signing certificate for com.riefyou.stockitybot."
+              exit 1
+            fi
+            echo "PASS: Engine UI uses the separate RiefYou app identity and its established signing certificate."
+          elif [[ "${GITHUB_HEAD_REF:-}" == "feature/vps-signal-panel-ui" || "$GITHUB_REF_NAME" == "feature/vps-signal-panel-ui" ]]; then
             test "$ACTUAL_APP_ID" = "com.riefyou.stockitybot"
             if [ "$ACTUAL_APP_ID" = "com.trades84.botstockity" ]; then
               echo "::error::VPS test APK must keep a separate applicationId from the Trade84 installation."
