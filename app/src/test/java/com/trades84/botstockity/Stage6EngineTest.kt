@@ -73,7 +73,7 @@ class Stage6EngineTest {
     }
 
     @Test fun waitWhenScoreDoesNotReachThreshold() {
-        val r = Stage6Engine.evaluate(List(6) { 0.1 }, true, 30)
+        val r = Stage6Engine.evaluate(List(6) { 0.1 }, true, 30, minimumDifferencePoints = 15)
         assertEquals("WAIT", r.signal)
         assertTrue(r.waitReason.contains("ambang"))
     }
