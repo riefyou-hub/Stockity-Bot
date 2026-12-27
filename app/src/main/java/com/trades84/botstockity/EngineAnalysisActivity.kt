@@ -757,7 +757,7 @@ private fun renderProfessionalReport(raw: String) {
             .lines().mapNotNull { line ->
                 val normalized = line.trim()
                 val name = names.firstOrNull { normalized.startsWith("$it:") } ?: return@mapNotNull null
-                val valueText = normalized.substringAfter(":").trim().substringBefore(Regex("\\s"))
+                val valueText = normalized.substringAfter(":").trim().substringBefore(" ")
                 val value = valueText.toDoubleOrNull() ?: return@mapNotNull null
                 name to value
             }.toMap()
