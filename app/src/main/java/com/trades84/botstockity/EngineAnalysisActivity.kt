@@ -44,6 +44,8 @@ class EngineAnalysisActivity : Activity() {
     private lateinit var summaryTable: android.widget.TableLayout
     private lateinit var factorTable: android.widget.TableLayout
     private lateinit var resultDetailView: TextView
+    private lateinit var detailToggle: TextView
+    private var rawDetailsExpanded = false
     private lateinit var scanButton: Button
     private var market = "--"
     private var payout = "--"
@@ -322,6 +324,17 @@ class EngineAnalysisActivity : Activity() {
             setLineSpacing(dp(3).toFloat(), 1.02f)
             setPadding(dp(8), dp(4), dp(8), dp(8))
         }
+        detailToggle = text("DETAIL NILAI MENTAH FAKTOR    ▸", 11, Color.rgb(45, 205, 220), true).apply {
+            setPadding(dp(8), dp(10), dp(8), dp(6))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                rawDetailsExpanded = !rawDetailsExpanded
+                resultDetailView.visibility = if (rawDetailsExpanded) android.view.View.VISIBLE else android.view.View.GONE
+                text = if (rawDetailsExpanded) "DETAIL NILAI MENTAH FAKTOR    ▾" else "DETAIL NILAI MENTAH FAKTOR    ▸"
+            }
+        }
+        resultDetailView.visibility = android.view.View.GONE
         capturePreview = ImageView(this).apply {
             adjustViewBounds = true
             scaleType = ImageView.ScaleType.FIT_CENTER
@@ -333,6 +346,7 @@ class EngineAnalysisActivity : Activity() {
             addView(resultView, LinearLayout.LayoutParams(-1, -2))
             addView(summaryTable, LinearLayout.LayoutParams(-1, -2))
             addView(factorTable, LinearLayout.LayoutParams(-1, -2))
+            addView(detailToggle, LinearLayout.LayoutParams(-1, -2))
             addView(resultDetailView, LinearLayout.LayoutParams(-1, -2))
         }
 
@@ -652,6 +666,7 @@ private fun renderProfessionalReport(raw: String) {
         resultView.text = raw
         summaryTable.visibility = android.view.View.GONE
         factorTable.visibility = android.view.View.GONE
+        detailToggle.visibility = android.view.View.GONE
         resultDetailView.visibility = android.view.View.GONE
         return
     }
@@ -733,9 +748,12 @@ private fun renderProfessionalReport(raw: String) {
     }
     resultView.text = heading
     summaryTable.visibility = android.view.View.VISIBLE
-    resultDetailView.text = raw.substring(detailAt)
+    resultDetailView.text = raw.substring(detailAt).substringAfter("\n", "")
+    rawDetailsExpanded = false
+    detailToggle.text = "DETAIL NILAI MENTAH FAKTOR    ▸"
+    detailToggle.visibility = android.view.View.VISIBLE
     factorTable.visibility = android.view.View.VISIBLE
-    resultDetailView.visibility = android.view.View.VISIBLE
+    resultDetailView.visibility = android.view.View.GONE
 }
 
     private fun countMiddleBandPixels(bitmap: Bitmap): Int {
