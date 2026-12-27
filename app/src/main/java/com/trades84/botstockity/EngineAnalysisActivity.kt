@@ -24,6 +24,10 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
@@ -299,7 +303,10 @@ class EngineAnalysisActivity : Activity() {
             visibility = android.view.View.GONE
         }
         resultPanel.addView(resultHeading)
-        resultView = text(prefs.getString("last_result", "Belum ada hasil scan.") ?: "Belum ada hasil scan.", 11, Color.WHITE)
+        resultView = text("", 12, Color.WHITE).apply {
+            text = formatProfessionalReport(prefs.getString("last_result", "Belum ada hasil scan.") ?: "Belum ada hasil scan.")
+            setLineSpacing(dp(3).toFloat(), 1.02f)
+        }
         resultView.setPadding(dp(8), dp(8), dp(8), dp(8))
         capturePreview = ImageView(this).apply {
             adjustViewBounds = true
@@ -321,6 +328,7 @@ class EngineAnalysisActivity : Activity() {
         resultPanel.setOnClickListener {
             resultPanelExpanded = !resultPanelExpanded
             resultScroll.visibility = if (resultPanelExpanded) android.view.View.VISIBLE else android.view.View.GONE
+            resultHeading.visibility = if (resultPanelExpanded) android.view.View.VISIBLE else android.view.View.GONE
             resultPanel.layoutParams = resultPanel.layoutParams.apply {
                 height = if (resultPanelExpanded) (resources.displayMetrics.heightPixels * 0.42f).toInt() else dp(34)
                 (this as? LinearLayout.LayoutParams)?.weight = 0f
@@ -597,7 +605,7 @@ class EngineAnalysisActivity : Activity() {
                 append("\n${detection.validationLog()}")
             }
             prefs.edit().putString("last_result", report).putLong("last_scan_at", System.currentTimeMillis()).apply()
-            resultView.text = report
+            resultView.text = formatProfessionalReport(report)
             finishScan("Scan selesai.")
         } catch (error: Exception) {
             finishScan("GAGAL ANALISIS: ${error.message ?: error.javaClass.simpleName}")
@@ -669,6 +677,59 @@ class EngineAnalysisActivity : Activity() {
             scanGuideView?.invalidate()
             status.text = message
         }
+    }
+
+
+    /**
+     * Presentasi hasil saja: tidak menyentuh nilai faktor, bobot, atau keputusan Engine.
+     * Bagian posisi hanya diberi penekanan bila sinyal BUY/SELL benar-benar dikeluarkan.
+     */
+    private fun formatProfessionalReport(raw: String): CharSequence {
+        val styled = SpannableString(raw)
+        val cyan = Color.rgb(45, 205, 220)
+        val green = Color.rgb(65, 220, 145)
+        val red = Color.rgb(255, 105, 105)
+        val muted = Color.rgb(155, 178, 198)
+        val headings = listOf(
+            "HASIL ANALISIS • 10 FAKTOR",
+            "DETAIL NILAI MENTAH FAKTOR",
+            "SILANG-PERIKSA ARAH ENGINE vs INTERNAL",
+            "STATUS TRANSAKSI",
+            "VALIDASI CANDLE"
+        )
+        raw.lines().forEach { line ->
+            val start = raw.indexOf(line)
+            if (start >= 0) {
+                val end = (start + line.length).coerceAtMost(styled.length)
+                when {
+                    headings.any { line.contains(it, ignoreCase = true) } -> {
+                        styled.setSpan(ForegroundColorSpan(cyan), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        styled.setSpan(StyleSpan(Typeface.BOLD), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    }
+                    line.startsWith("POSISI DIKELUARKAN: BUY") -> {
+                        styled.setSpan(ForegroundColorSpan(green), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        styled.setSpan(StyleSpan(Typeface.BOLD), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    }
+                    line.startsWith("POSISI DIKELUARKAN: SELL") -> {
+                        styled.setSpan(ForegroundColorSpan(red), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        styled.setSpan(StyleSpan(Typeface.BOLD), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    }
+                    line.startsWith("STATUS: MENUNGGU SINYAL") -> {
+                        styled.setSpan(ForegroundColorSpan(muted), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        styled.setSpan(StyleSpan(Typeface.BOLD), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    }
+                    Regex("^(Trend|Price Action|Support / Resistance|Momentum|Candlestick|Bollinger \\+ EMA|RSI \\(14\\)|MACD \\(12,26,9\\)|Stochastic \\(14,3,3\\)|ADX \\(14\\)):").containsMatchIn(line) -> {
+                        val value = line.substringAfter(":").trim().toDoubleOrNull()
+                        styled.setSpan(ForegroundColorSpan(when {
+                            value == null || kotlin.math.abs(value) < 0.0005 -> muted
+                            value > 0 -> green
+                            else -> red
+                        }), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    }
+                }
+            }
+        }
+        return styled
     }
 
     private fun text(value: String, size: Int, color: Int, bold: Boolean = false) = TextView(this).apply {
