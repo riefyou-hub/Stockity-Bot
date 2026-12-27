@@ -431,6 +431,13 @@ class EngineAnalysisActivity : Activity() {
                 setTextColor(Color.WHITE)
                 setOnClickListener {
                     AdaptiveFactorWeights.recordOutcome(prefs, outcome)
+                    val statsKey = when (outcome) {
+                        "MENANG" -> "engine_stats_win"
+                        "KALAH" -> "engine_stats_loss"
+                        else -> "engine_stats_cancel"
+                    }
+                    prefs.edit().putInt(statsKey, statCount(statsKey) + 1).apply()
+                    refreshEngineStats()
                     // Setelah WIN/LOSS/BATAL dikonfirmasi, hilangkan visual BUY/SELL dari chart.
                     scanVisualState = "idle"
                     scanVisualSignal = "WAIT"
@@ -447,6 +454,75 @@ class EngineAnalysisActivity : Activity() {
         }
         outcomeRow.visibility = if (AdaptiveFactorWeights.hasPending(prefs)) android.view.View.VISIBLE else android.view.View.GONE
 
+        // Statistik hasil yang dikonfirmasi di Engine; disimpan terpisah dari data pembelajaran.
+        fun statCount(key: String) = prefs.getInt(key, 0).coerceAtLeast(0)
+        lateinit var winStat: TextView
+        lateinit var lossStat: TextView
+        lateinit var cancelStat: TextView
+        lateinit var rateStat: TextView
+        lateinit var totalStat: TextView
+        fun refreshEngineStats() {
+            val wins = statCount("engine_stats_win")
+            val losses = statCount("engine_stats_loss")
+            val cancelled = statCount("engine_stats_cancel")
+            val decided = wins + losses
+            val rate = if (decided > 0) wins * 100.0 / decided else 0.0
+            winStat.text = wins.toString()
+            lossStat.text = losses.toString()
+            cancelStat.text = cancelled.toString()
+            rateStat.text = String.format(Locale.US, "%.2f%%", rate)
+            totalStat.text = "TOTAL TRANSAKSI  ${wins + losses + cancelled}"
+        }
+        val engineStatsCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xff142438.toInt())
+                cornerRadius = dp(10).toFloat()
+                setStroke(dp(1), Color.rgb(44, 76, 101))
+            }
+        }
+        engineStatsCard.addView(text("STATISTIK PERFORMA ENGINE", 11, Color.rgb(45, 205, 220), true))
+        val statsCells = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(8), 0, dp(6))
+        }
+        fun statCell(label: String, valueColor: Int): LinearLayout {
+            val cell = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(dp(3), dp(8), dp(3), dp(8))
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(0xff1a3047.toInt())
+                    cornerRadius = dp(7).toFloat()
+                }
+            }
+            val value = text("0", 20, valueColor, true).apply { gravity = Gravity.CENTER }
+            cell.addView(value, LinearLayout.LayoutParams(-1, -2))
+            cell.addView(text(label, 10, Color.rgb(205, 218, 230), true).apply { gravity = Gravity.CENTER })
+            when (label) {
+                "WIN" -> winStat = value
+                "LOSS" -> lossStat = value
+                "BATAL" -> cancelStat = value
+            }
+            return cell
+        }
+        listOf(
+            statCell("WIN", Color.rgb(74, 222, 128)),
+            statCell("LOSS", Color.rgb(251, 113, 133)),
+            statCell("BATAL", Color.rgb(203, 213, 225))
+        ).forEach { statsCells.addView(it, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(5) }) }
+        engineStatsCard.addView(statsCells)
+        rateStat = text("0.00%", 23, Color.rgb(74, 222, 128), true).apply { gravity = Gravity.CENTER }
+        engineStatsCard.addView(text("WINRATE", 10, Color.rgb(145, 221, 232), true).apply { gravity = Gravity.CENTER })
+        engineStatsCard.addView(rateStat, LinearLayout.LayoutParams(-1, -2))
+        totalStat = text("TOTAL TRANSAKSI  0", 10, Color.rgb(190, 210, 225), true).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(6), 0, 0)
+        }
+        engineStatsCard.addView(totalStat)
+        refreshEngineStats()
+
         val resultContent = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(capturePreview, LinearLayout.LayoutParams(-1, dp(130)))
@@ -455,6 +531,7 @@ class EngineAnalysisActivity : Activity() {
             addView(scoreSettingRow, LinearLayout.LayoutParams(-1, dp(44)))
             addView(sidewaysFilterRow, LinearLayout.LayoutParams(-1, dp(48)))
             addView(screenshotSaveRow, LinearLayout.LayoutParams(-1, dp(48)))
+            addView(engineStatsCard, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(6), dp(8), dp(6), dp(8)) })
             addView(outcomeRow, LinearLayout.LayoutParams(-1, dp(48)))
             addView(factorTable, LinearLayout.LayoutParams(-1, -2))
             addView(detailToggle, LinearLayout.LayoutParams(-1, -2))
