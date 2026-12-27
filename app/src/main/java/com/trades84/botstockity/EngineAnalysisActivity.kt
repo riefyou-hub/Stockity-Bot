@@ -340,6 +340,50 @@ class EngineAnalysisActivity : Activity() {
             scaleType = ImageView.ScaleType.FIT_CENTER
             visibility = android.view.View.GONE
         }
+        // Pengaturan ambang selisih BUY/SELL untuk keputusan Engine.
+        val scoreSettingRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(3), dp(14), dp(3))
+        }
+        val scoreSettingLabel = text("SELISIH SKOR MINIMUM", 11, Color.rgb(190, 210, 225), true)
+        scoreSettingRow.addView(scoreSettingLabel, LinearLayout.LayoutParams(0, dp(42), 1f))
+        val scoreDifferenceInput = android.widget.EditText(this).apply {
+            setText(prefs.getInt("minimum_score_difference_points", Stage6Engine.DEFAULT_SCORE_DIFFERENCE_POINTS).toString())
+            setTextColor(Color.WHITE)
+            setHintTextColor(0xff91a5b8.toInt())
+            hint = "10"
+            textSize = 15f
+            gravity = Gravity.CENTER
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            isSingleLine = true
+            filters = arrayOf(android.text.InputFilter.LengthFilter(2))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xff172b40.toInt())
+                cornerRadius = dp(8).toFloat()
+                setStroke(dp(1), Color.rgb(44, 190, 205))
+            }
+            setPadding(dp(8), dp(4), dp(8), dp(4))
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    s?.toString()?.toIntOrNull()?.takeIf { it in 1..50 }?.let {
+                        prefs.edit().putInt("minimum_score_difference_points", it).apply()
+                    }
+                }
+                override fun afterTextChanged(s: android.text.Editable?) {}
+            })
+            setOnFocusChangeListener { _, hasFocus ->
+                if (!hasFocus) {
+                    val value = text.toString().toIntOrNull()?.coerceIn(1, 50)
+                        ?: prefs.getInt("minimum_score_difference_points", Stage6Engine.DEFAULT_SCORE_DIFFERENCE_POINTS)
+                    prefs.edit().putInt("minimum_score_difference_points", value).apply()
+                    if (text.toString() != value.toString()) setText(value.toString())
+                }
+            }
+        }
+        scoreSettingRow.addView(scoreDifferenceInput, LinearLayout.LayoutParams(dp(64), dp(38)))
+
         val resultContent = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(capturePreview, LinearLayout.LayoutParams(-1, dp(130)))
@@ -398,49 +442,6 @@ class EngineAnalysisActivity : Activity() {
             marginEnd = dp(12)
         })
 
-        // Pengaturan ambang selisih BUY/SELL untuk keputusan Engine.
-        val scoreSettingRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(14), dp(3), dp(14), dp(3))
-        }
-        val scoreSettingLabel = text("SELISIH SKOR MINIMUM", 11, Color.rgb(190, 210, 225), true)
-        scoreSettingRow.addView(scoreSettingLabel, LinearLayout.LayoutParams(0, dp(42), 1f))
-        val scoreDifferenceInput = android.widget.EditText(this).apply {
-            setText(prefs.getInt("minimum_score_difference_points", Stage6Engine.DEFAULT_SCORE_DIFFERENCE_POINTS).toString())
-            setTextColor(Color.WHITE)
-            setHintTextColor(0xff91a5b8.toInt())
-            hint = "10"
-            textSize = 15f
-            gravity = Gravity.CENTER
-            inputType = android.text.InputType.TYPE_CLASS_NUMBER
-            isSingleLine = true
-            filters = arrayOf(android.text.InputFilter.LengthFilter(2))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xff172b40.toInt())
-                cornerRadius = dp(8).toFloat()
-                setStroke(dp(1), Color.rgb(44, 190, 205))
-            }
-            setPadding(dp(8), dp(4), dp(8), dp(4))
-            addTextChangedListener(object : android.text.TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                    s?.toString()?.toIntOrNull()?.takeIf { it in 1..50 }?.let {
-                        prefs.edit().putInt("minimum_score_difference_points", it).apply()
-                    }
-                }
-                override fun afterTextChanged(s: android.text.Editable?) {}
-            })
-            setOnFocusChangeListener { _, hasFocus ->
-                if (!hasFocus) {
-                    val value = text.toString().toIntOrNull()?.coerceIn(1, 50)
-                        ?: prefs.getInt("minimum_score_difference_points", Stage6Engine.DEFAULT_SCORE_DIFFERENCE_POINTS)
-                    prefs.edit().putInt("minimum_score_difference_points", value).apply()
-                    if (text.toString() != value.toString()) setText(value.toString())
-                }
-            }
-        }
-        scoreSettingRow.addView(scoreDifferenceInput, LinearLayout.LayoutParams(dp(64), dp(38)))
         // Scan button berada paling bawah, tepat di atas navigasi, menutup area BUY/SELL.
         root.addView(scanButton, LinearLayout.LayoutParams(-1, dp(54)).apply {
             topMargin = 0
