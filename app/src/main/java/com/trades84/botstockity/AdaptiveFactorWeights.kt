@@ -21,7 +21,10 @@ object AdaptiveFactorWeights {
     data class Sample(val signal: String, val outcome: String, val strengths: List<Double>)
 
     fun savePending(prefs: SharedPreferences, signal: String, strengths: Map<String, Double>) {
-        if (signal != "BUY" && signal != "SELL") return
+        if (signal != "BUY" && signal != "SELL") {
+            prefs.edit().remove(PENDING_KEY).apply()
+            return
+        }
         val json = JSONObject().put("signal", signal)
         Stage6Engine.ALL_FACTOR_NAMES.forEach { name ->
             val value = strengths[name] ?: 0.0
@@ -58,6 +61,8 @@ object AdaptiveFactorWeights {
         calculateWeights(readHistory(prefs))
 
     fun sampleCount(prefs: SharedPreferences): Int = readHistory(prefs).size
+
+    fun hasPending(prefs: SharedPreferences): Boolean = prefs.contains(PENDING_KEY)
 
     fun evaluate(
         strengthsByName: Map<String, Double>,
