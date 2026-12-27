@@ -41,8 +41,8 @@ class ExternalFactorSignalEngineTest {
         val values = names.associateWith { 1.0 }
         assertEquals("Market Filter tidak Lolos",
             ExternalFactorSignalEngine.evaluateSelected(values, names, false, 30, 15).waitReason)
-        assertEquals("Waktu beli tersisa kurang dari 10 detik",
-            ExternalFactorSignalEngine.evaluateSelected(values, names, true, 9, 15).waitReason)
+        assertEquals("Waktu beli tersisa kurang dari 1 detik",
+            ExternalFactorSignalEngine.evaluateSelected(values, names, true, 0, 15).waitReason)
     }
     @Test fun supportsEverySelectionSizeFromFourThroughSix() {
         val names = ExternalFactorSignalEngine.ALL_FACTOR_NAMES
