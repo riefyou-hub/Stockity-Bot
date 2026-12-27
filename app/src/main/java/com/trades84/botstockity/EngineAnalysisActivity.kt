@@ -532,6 +532,13 @@ class EngineAnalysisActivity : Activity() {
                 "Candlestick" to candle.strength,
                 "Bollinger + EMA" to bollinger.strength
             )
+            // Empat faktor opsional yang sama dengan daftar 10 faktor Panel Internal.
+            // Hanya ditambahkan ke laporan; keputusan Engine tetap memakai enam faktor inti di atas.
+            val optionalFactorReadings = OptionalFactorAnalysis.evaluate(factorCandles)
+            val displayedStrengths = linkedMapOf<String, Double>().apply {
+                putAll(strengths)
+                optionalFactorReadings.forEach { (name, reading) -> put(name, reading.strength) }
+            }
             // Bollinger(20) baru ikut voting setelah tersedia 20 candle valid.
             val selected = listOf("Trend", "Price Action", "Support / Resistance", "Momentum", "Candlestick") +
                 if (factorCandles.size >= 20) listOf("Bollinger + EMA") else emptyList()
@@ -577,9 +584,15 @@ class EngineAnalysisActivity : Activity() {
                 append("Status transaksi: ${if (timer == null) "OCR countdown tidak terbaca; umur dari jam HP" else "countdown OCR terbaca"}\n")
                 append("Filter struktur: ${analysis.filterReason}\n")
                 if (decision.waitReason.isNotBlank()) append("Alasan WAIT: ${decision.waitReason}\n")
-                append("\nFAKTOR\n")
-                strengths.forEach { (name, value) -> append("$name: ${"%+.3f".format(Locale.US, value)}\n") }
+                append("\nHASIL ANALISIS • 10 FAKTOR\n")
+                displayedStrengths.forEach { (name, value) ->
+                    append("$name: ${"%+.3f".format(Locale.US, value)}\n")
+                }
                 append("\nDETAIL NILAI MENTAH FAKTOR\n$factorDiagnostics")
+                optionalFactorReadings.forEach { (name, reading) ->
+                    append("$name: ${reading.detail}\n")
+                }
+                append("\nCATATAN: 4 faktor indikator tambahan ditampilkan sebagai informasi. Keputusan sinyal Engine tetap memakai enam faktor inti.\n")
                 append("SILANG-PERIKSA ARAH ENGINE vs INTERNAL\n$directionDiff\n")
                 append("\n${detection.validationLog()}")
             }
