@@ -4,7 +4,6 @@ import android.content.SharedPreferences
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.abs
-import kotlin.math.ceil
 
 /**
  * Engine-only adaptive voting. It learns from outcome-labelled Engine scans,
@@ -17,6 +16,7 @@ object AdaptiveFactorWeights {
     private const val MAX_HISTORY = 200
     private const val MIN_WEIGHT = 5.0
     private const val MAX_WEIGHT = 18.0
+    const val MIN_ALIGNED_FACTORS = 5
 
     data class Sample(val signal: String, val outcome: String, val strengths: List<Double>)
 
@@ -83,7 +83,7 @@ object AdaptiveFactorWeights {
         val sell = 100.0 - buy
         val buyAligned = strengths.count { it > Stage6Engine.NEUTRAL_EPSILON }
         val sellAligned = strengths.count { it < -Stage6Engine.NEUTRAL_EPSILON }
-        val minAligned = ceil(names.size * 2.0 / 3.0).toInt()
+        val minAligned = MIN_ALIGNED_FACTORS
         val threshold = minimumDifferencePoints / 100.0
         val signal: String
         val reason: String
