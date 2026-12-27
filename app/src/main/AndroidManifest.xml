@@ -9,8 +9,10 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity android:name=".EngineAnalysisActivity" android:exported="false" android:theme="@style/EngineOverlayTheme" />
         <activity android:name=".PerformanceAnalysisActivity" android:exported="false" />
         <activity android:name=".AutomaticCalculatorActivity" android:exported="false" />
+        <activity android:name=".VpsSignalActivity" android:exported="false" />
         <activity android:name=".InternalBrowserActivity" android:exported="false" />
         <service android:name=".OverlayService" android:exported="false" />
         <service android:name=".InternalOverlayService" android:exported="false" />

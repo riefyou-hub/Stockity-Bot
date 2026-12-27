@@ -1,0 +1,894 @@
+package com.trades84.botstockity
+
+import android.app.Activity
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import android.net.Uri
+import android.content.ContentValues
+import android.os.Build
+import android.provider.MediaStore
+import android.widget.ImageView
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.Gravity
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import java.util.Locale
+import java.util.regex.Pattern
+
+/** Engine mandiri: capture, lifecycle, tampilan, dan penyimpanan terpisah dari panel Internal. */
+class EngineAnalysisActivity : Activity() {
+    private val handler = Handler(Looper.getMainLooper())
+    private val recognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
+    private lateinit var status: TextView
+    private lateinit var resultView: TextView
+    private lateinit var capturePreview: ImageView
+    private lateinit var summaryTable: android.widget.TableLayout
+    private lateinit var scoreDifferenceInput: android.widget.EditText
+    private lateinit var factorTable: android.widget.TableLayout
+    private lateinit var resultDetailView: TextView
+    private lateinit var detailToggle: TextView
+    private lateinit var resultScroll: ScrollView
+    private var rawDetailsExpanded = false
+    private lateinit var scanButton: Button
+    private var market = "--"
+    private var payout = "--"
+    private var readerStatus = "Menunggu pembacaan market dari Browser Stockity..."
+    private var busy = false
+    private var scanBoxWidthFraction = 0.84f
+    private var scanBoxHeightFraction = 0.56f
+    private var scanBoxOffsetXFraction = 0f
+    private var scanBoxOffsetYFraction = 0f
+    private var resultPanelExpanded = false
+    private var scanGuideView: android.view.View? = null
+    private var scanVisualState = "idle"
+    private var scanVisualSignal = "WAIT"
+    private var scanAnimationPhase = 0f
+    private var scanAnimationProgress = 0f
+    private var scanPendingVisualState: String? = null
+    private var scanPendingVisualSignal = "WAIT"
+    private val scanAnimationTick = object : Runnable {
+        override fun run() {
+            if (scanVisualState != "scanning") return
+            // Satu lintasan linear dari atas ke bawah; tidak memakai sin() agar tidak bolak-balik.
+            scanAnimationProgress = (scanAnimationProgress + 16f / 1400f).coerceAtMost(1f)
+            scanAnimationPhase = scanAnimationProgress
+            if (scanAnimationProgress >= 1f) {
+                val completedState = scanPendingVisualState
+                if (completedState != null) {
+                    scanVisualState = completedState
+                    scanVisualSignal = scanPendingVisualSignal
+                    scanPendingVisualState = null
+                    busy = false
+                    scanButton.isEnabled = true
+                } else {
+                    // Garis berhenti di batas bawah sambil menunggu analisis selesai.
+                    scanVisualState = "scan_waiting"
+                }
+                scanGuideView?.invalidate()
+                return
+            }
+            scanGuideView?.invalidate()
+            handler.postDelayed(this, 16L)
+        }
+    }
+    private val prefs by lazy { getSharedPreferences("engine_analysis_state", MODE_PRIVATE) }
+
+    private val marketReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                InternalMarketActions.ACTION_MARKET -> {
+                    market = intent.getStringExtra("market") ?: market
+                    payout = intent.getStringExtra("payout") ?: payout
+                    readerStatus = "Market terbaca melalui " + (intent.getStringExtra("reader_source") ?: "reader")
+                    status.text = readerStatus
+                }
+                InternalMarketActions.ACTION_STATUS -> {
+                    readerStatus = intent.getStringExtra("status") ?: readerStatus
+                    if (market == "--" || payout == "--") status.text = readerStatus
+                }
+            }
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        window.statusBarColor = Color.rgb(10, 17, 29)
+        window.navigationBarColor = Color.rgb(10, 17, 29)
+        // Bingkai scan memakai lebar layar penuh; tinggi terakhir tetap dapat disetel pengguna.
+        scanBoxWidthFraction = 1.0f
+        scanBoxHeightFraction = prefs.getFloat("scan_box_height_fraction", 0.56f).coerceIn(0.30f, 0.92f)
+        scanBoxOffsetXFraction = 0f
+        scanBoxOffsetYFraction = 0f
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(0), 0, dp(66))
+            setBackgroundColor(Color.TRANSPARENT)
+        }
+
+        val marketPrefs = getSharedPreferences("engine_market_state", MODE_PRIVATE)
+        market = marketPrefs.getString("market", "--") ?: "--"
+        payout = marketPrefs.getString("payout", "--") ?: "--"
+        val lastReadAt = marketPrefs.getLong("read_at", 0L)
+        if (lastReadAt > 0L && System.currentTimeMillis() - lastReadAt < 15000L) {
+            readerStatus = "Market tersimpan dari pembacaan terbaru"
+        }
+        status = text(readerStatus, 9, 0xffaabbd0.toInt())
+        status.setPadding(dp(5), dp(2), dp(5), dp(2))
+        status.visibility = android.view.View.GONE
+
+        // Area ini transparan: chart tetap berasal dari WebView Stockity yang sudah ada.
+        // Lapisan scan hanya menggambar bingkai dan garis di atas chart, bukan membuat chart baru.
+        val chartStage = android.widget.FrameLayout(this).apply {
+            setBackgroundColor(Color.TRANSPARENT)
+            isClickable = false
+        }
+        val scanGuide = object : android.view.View(this) {
+            private val framePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.rgb(0, 225, 239)
+                style = Paint.Style.STROKE
+                strokeWidth = dp(2).toFloat()
+                setShadowLayer(dp(7).toFloat(), 0f, 0f, Color.rgb(0, 210, 235))
+            }
+            private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.argb(235, 0, 235, 245)
+                strokeWidth = dp(2).toFloat()
+                setShadowLayer(dp(8).toFloat(), 0f, 0f, Color.CYAN)
+            }
+            private val signalRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = dp(2).toFloat() }
+            private val signalAccentPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = dp(3).toFloat(); strokeCap = Paint.Cap.ROUND }
+            private val signalTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                textAlign = Paint.Align.CENTER
+                typeface = Typeface.create("sans-serif", Typeface.BOLD_ITALIC)
+            }
+            private val signalArrowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = dp(7).toFloat()
+                strokeCap = Paint.Cap.ROUND
+                strokeJoin = Paint.Join.ROUND
+            }
+            override fun onDraw(canvas: Canvas) {
+                super.onDraw(canvas)
+                val boxWidth = (width - dp(4)).coerceAtLeast(1) * scanBoxWidthFraction
+                val boxHeight = height * scanBoxHeightFraction
+                val centerX = width / 2f
+                val centerY = height / 2f + height * scanBoxOffsetYFraction
+                val left = centerX - boxWidth / 2f
+                val right = centerX + boxWidth / 2f
+                val top = centerY - boxHeight / 2f
+                val bottom = centerY + boxHeight / 2f
+                canvas.drawRoundRect(left, top, right, bottom, dp(14).toFloat(), dp(14).toFloat(), framePaint)
+                when (scanVisualState) {
+                    "scanning", "scan_waiting" -> {
+                        val travel = scanAnimationProgress.coerceIn(0f, 1f)
+                        val scanY = top + dp(18) + (bottom - top - dp(36)) * travel
+                        canvas.drawLine(left + dp(2), scanY, right - dp(2), scanY, linePaint)
+                    }
+                    "signal" -> {
+                        val isBuy = scanVisualSignal == "BUY"
+                        val signalColor = if (isBuy) Color.rgb(35, 255, 95) else Color.rgb(255, 76, 83)
+                        val cx = centerX
+                        val cy = (top + bottom) / 2f
+                        val radius = minOf(boxWidth, boxHeight) * 0.205f
+                        val pulse = 1f + 0.025f * kotlin.math.sin(scanAnimationPhase.toDouble()).toFloat()
+                        signalRingPaint.color = Color.argb(145, Color.red(signalColor), Color.green(signalColor), Color.blue(signalColor))
+                        signalRingPaint.setShadowLayer(dp(12).toFloat(), 0f, 0f, signalColor)
+                        signalAccentPaint.color = Color.argb(205, Color.red(signalColor), Color.green(signalColor), Color.blue(signalColor))
+                        signalAccentPaint.setShadowLayer(dp(9).toFloat(), 0f, 0f, signalColor)
+                        signalTextPaint.color = signalColor
+                        signalTextPaint.textSize = dp(37).toFloat()
+                        signalTextPaint.setShadowLayer(dp(12).toFloat(), 0f, 0f, signalColor)
+                        signalArrowPaint.color = signalColor
+                        signalArrowPaint.setShadowLayer(dp(10).toFloat(), 0f, 0f, signalColor)
+                        canvas.drawCircle(cx, cy, radius * pulse, signalRingPaint)
+                        signalAccentPaint.strokeWidth = dp(1).toFloat()
+                        canvas.drawCircle(cx, cy, radius * 0.88f, signalAccentPaint)
+                        signalAccentPaint.strokeWidth = dp(3).toFloat()
+                        canvas.drawArc(cx - radius * 1.08f, cy - radius * 1.08f, cx + radius * 1.08f, cy + radius * 1.08f,
+                            if (isBuy) 205f else 25f, 125f, false, signalAccentPaint)
+                        val arrow = android.graphics.Path().apply {
+                            // Ujung panah BUY berada di atas; ujung panah SELL berada di bawah.
+                            val direction = if (isBuy) 1f else -1f
+                            val y = cy - radius * 0.08f
+                            moveTo(cx - radius * 0.30f, y + direction * radius * 0.04f)
+                            lineTo(cx, y - direction * radius * 0.25f)
+                            lineTo(cx + radius * 0.30f, y + direction * radius * 0.04f)
+                            moveTo(cx - radius * 0.30f, y + direction * radius * 0.27f)
+                            lineTo(cx, y - direction * radius * 0.02f)
+                            lineTo(cx + radius * 0.30f, y + direction * radius * 0.27f)
+                        }
+                        canvas.drawPath(arrow, signalArrowPaint)
+                        canvas.drawText(scanVisualSignal, cx, cy + radius * 0.58f, signalTextPaint)
+                    }
+                }
+                // Handle tengah bawah hanya mengubah tinggi; lebar bingkai selalu selebar layar.
+                canvas.drawCircle(centerX, bottom, dp(10).toFloat(), linePaint)
+            }
+        }.apply {
+            alpha = 0.92f
+            isClickable = true
+            var startY = 0f
+            var startHeight = scanBoxHeightFraction
+            var startOffsetY = scanBoxOffsetYFraction
+            var gesture = 0 // 0=none, 2=resize height only
+            setOnTouchListener { view, event ->
+                when (event.actionMasked) {
+                    android.view.MotionEvent.ACTION_DOWN -> {
+                        val boxHeight = height * scanBoxHeightFraction
+                        val centerX = width / 2f
+                        val centerY = height / 2f + height * scanBoxOffsetYFraction
+                        val bottom = centerY + boxHeight / 2f
+                        gesture = if (
+                            kotlin.math.abs(event.x - centerX) <= dp(38) &&
+                            event.y >= bottom - dp(38)
+                        ) 2 else 0
+                        if (gesture != 0) {
+                            startY = event.y
+                            startHeight = scanBoxHeightFraction
+                            startOffsetY = scanBoxOffsetYFraction
+                            view.parent.requestDisallowInterceptTouchEvent(true)
+                        }
+                        gesture != 0
+                    }
+                    android.view.MotionEvent.ACTION_MOVE -> {
+                        if (gesture == 2) {
+                            scanBoxHeightFraction = (startHeight +
+                                2f * (event.y - startY) / height.coerceAtLeast(1)
+                            ).coerceIn(0.30f, 0.92f)
+                            // Jaga bingkai tetap di dalam area chart saat tinggi berubah.
+                            val halfH = scanBoxHeightFraction / 2f
+                            scanBoxOffsetYFraction = startOffsetY.coerceIn(-0.5f + halfH, 0.5f - halfH)
+                        } else return@setOnTouchListener false
+                        view.invalidate()
+                        true
+                    }
+                    android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                        val handled = gesture != 0
+                        if (handled) prefs.edit()
+                            .putFloat("scan_box_height_fraction", scanBoxHeightFraction)
+                            .apply()
+                        gesture = 0
+                        handled
+                    }
+                    else -> gesture != 0
+                }
+            }
+        }
+        scanGuideView = scanGuide
+        chartStage.addView(scanGuide, android.widget.FrameLayout.LayoutParams(-1, -1))
+        root.addView(chartStage, LinearLayout.LayoutParams(-1, 0, 1.0f).apply {
+            topMargin = dp(4)
+            bottomMargin = dp(2)
+        })
+
+        scanButton = Button(this).apply {
+            text = "⌗   SCAN ENGINE"
+            textSize = 16f
+            setTextColor(Color.WHITE)
+            setBackgroundColor(Color.rgb(0, 145, 175))
+            setOnClickListener { runIndependentScan() }
+        }
+        val resultPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), dp(8), dp(10), dp(6))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xff101e30.toInt())
+                cornerRadius = dp(16).toFloat()
+                setStroke(dp(1), Color.rgb(44, 76, 101))
+            }
+        }
+        val panelHandle = android.view.View(this).apply {
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.rgb(70, 91, 112))
+                cornerRadius = dp(3).toFloat()
+            }
+        }
+        resultPanel.addView(panelHandle, LinearLayout.LayoutParams(dp(56), dp(5)).apply {
+            gravity = Gravity.CENTER
+            bottomMargin = dp(5)
+        })
+        val resultHeading = text("HASIL ANALISIS  •  FAKTOR", 12, Color.rgb(35,205,220), true).apply {
+            visibility = android.view.View.GONE
+        }
+        resultPanel.addView(resultHeading)
+        resultView = text("", 12, Color.WHITE).apply {
+            setLineSpacing(dp(3).toFloat(), 1.02f)
+        }
+        resultView.setPadding(dp(8), dp(8), dp(8), dp(8))
+        summaryTable = android.widget.TableLayout(this).apply {
+            isStretchAllColumns = true
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+        }
+        scoreDifferenceInput = android.widget.EditText(this).apply {
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setSingleLine(true)
+            textSize = 12f
+            setTextColor(Color.WHITE)
+            setHintTextColor(0xff9bb2c6.toInt())
+            hint = "1-50"
+            setPadding(dp(8), dp(5), dp(8), dp(5))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xff20364b.toInt())
+                cornerRadius = dp(6).toFloat()
+                setStroke(dp(1), Color.rgb(45, 205, 220))
+            }
+            setText(prefs.getInt("minimum_score_difference_points", 10).coerceIn(1, 50).toString())
+            setSelectAllOnFocus(true)
+            setOnFocusChangeListener { _, hasFocus ->
+                if (!hasFocus) {
+                    val entered = text.toString().toIntOrNull()
+                    val accepted = (entered ?: 10).coerceIn(1, 50)
+                    setText(accepted.toString())
+                    prefs.edit().putInt("minimum_score_difference_points", accepted).apply()
+                }
+            }
+            setOnEditorActionListener { _, _, _ ->
+                clearFocus()
+                true
+            }
+        }
+        factorTable = android.widget.TableLayout(this).apply {
+            isStretchAllColumns = true
+            setPadding(dp(4), dp(4), dp(4), dp(8))
+        }
+        resultDetailView = text("", 11, Color.WHITE).apply {
+            setLineSpacing(dp(3).toFloat(), 1.02f)
+            setPadding(dp(8), dp(4), dp(8), dp(8))
+        }
+        detailToggle = text("DETAIL NILAI MENTAH FAKTOR    ▸", 11, Color.rgb(45, 205, 220), true).apply {
+            setPadding(dp(8), dp(10), dp(8), dp(6))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                rawDetailsExpanded = !rawDetailsExpanded
+                resultDetailView.visibility = if (rawDetailsExpanded) android.view.View.VISIBLE else android.view.View.GONE
+                text = if (rawDetailsExpanded) "DETAIL NILAI MENTAH FAKTOR    ▾" else "DETAIL NILAI MENTAH FAKTOR    ▸"
+            }
+        }
+        resultDetailView.visibility = android.view.View.GONE
+        capturePreview = ImageView(this).apply {
+            adjustViewBounds = true
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            visibility = android.view.View.GONE
+        }
+        val resultContent = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            // Tabel 10 faktor ditempatkan paling atas agar tidak terdorong keluar
+            // dari area yang terlihat oleh pratinjau capture atau ringkasan.
+            addView(factorTable, LinearLayout.LayoutParams(-1, -2))
+            addView(resultView, LinearLayout.LayoutParams(-1, -2))
+            addView(summaryTable, LinearLayout.LayoutParams(-1, -2))
+            addView(detailToggle, LinearLayout.LayoutParams(-1, -2))
+            addView(resultDetailView, LinearLayout.LayoutParams(-1, -2))
+            addView(capturePreview, LinearLayout.LayoutParams(-1, dp(130)))
+        }
+
+        renderProfessionalReport(prefs.getString("last_result", "Belum ada hasil scan.") ?: "Belum ada hasil scan.")
+        resultScroll = ScrollView(this).apply {
+            isFillViewport = false
+            addView(resultContent)
+        }
+        resultPanel.addView(resultScroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        resultScroll.visibility = android.view.View.GONE
+        resultPanel.minimumHeight = dp(34)
+        resultPanel.setOnClickListener {
+            resultPanelExpanded = !resultPanelExpanded
+            resultScroll.visibility = if (resultPanelExpanded) android.view.View.VISIBLE else android.view.View.GONE
+            resultHeading.visibility = if (resultPanelExpanded) android.view.View.VISIBLE else android.view.View.GONE
+            if (resultPanelExpanded) resultScroll.post { resultScroll.scrollTo(0, 0) }
+            resultPanel.layoutParams = resultPanel.layoutParams.apply {
+                height = if (resultPanelExpanded) (resources.displayMetrics.heightPixels * 0.42f).toInt() else dp(34)
+                (this as? LinearLayout.LayoutParams)?.weight = 0f
+            }
+            resultPanel.requestLayout()
+        }
+        panelHandle.setOnTouchListener { view, event ->
+            when (event.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    view.tag = event.rawY
+                    true
+                }
+                android.view.MotionEvent.ACTION_UP -> {
+                    val delta = event.rawY - ((view.tag as? Float) ?: event.rawY)
+                    if (kotlin.math.abs(delta) > dp(12)) resultPanelExpanded = delta < 0
+                    else resultPanelExpanded = !resultPanelExpanded
+                    resultScroll.visibility = if (resultPanelExpanded) android.view.View.VISIBLE else android.view.View.GONE
+                    resultHeading.visibility = if (resultPanelExpanded) android.view.View.VISIBLE else android.view.View.GONE
+                    if (resultPanelExpanded) resultScroll.post { resultScroll.scrollTo(0, 0) }
+                    resultPanel.layoutParams = resultPanel.layoutParams.apply {
+                        height = if (resultPanelExpanded) (resources.displayMetrics.heightPixels * 0.42f).toInt() else dp(34)
+                        (this as? LinearLayout.LayoutParams)?.weight = 0f
+                    }
+                    resultPanel.requestLayout()
+                    true
+                }
+                else -> true
+            }
+        }
+        root.addView(resultPanel, LinearLayout.LayoutParams(-1, dp(42)).apply {
+            topMargin = 0
+            bottomMargin = 0
+            marginStart = dp(12)
+            marginEnd = dp(12)
+        })
+
+        // Scan button berada paling bawah, tepat di atas navigasi, menutup area BUY/SELL.
+        root.addView(scanButton, LinearLayout.LayoutParams(-1, dp(54)).apply {
+            topMargin = 0
+            bottomMargin = dp(2)
+            marginStart = dp(12)
+            marginEnd = dp(12)
+        })
+
+        // Activity Engine transparan berada di atas MainActivity, sehingga sentuhan tidak
+        // otomatis menembus ke navigasi di belakangnya. Pasang hit-area transparan tepat
+        // di atas navigasi asli; ikon/label tetap hanya milik MainActivity.
+        val screen = android.widget.FrameLayout(this).apply {
+            setBackgroundColor(Color.TRANSPARENT)
+            addView(root, android.widget.FrameLayout.LayoutParams(-1, -1))
+        }
+        val navTouchLayer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(Color.TRANSPARENT)
+            val labels = listOf("BERANDA", "STOCKITY", "STRATEGI", "RIWAYAT", "PENGATURAN")
+            labels.forEachIndexed { index, label ->
+                addView(android.view.View(this@EngineAnalysisActivity).apply {
+                    contentDescription = label
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener {
+                        sendBroadcast(Intent(MainActivity.ACTION_ENGINE_NAVIGATE)
+                            .setPackage(packageName)
+                            .putExtra(MainActivity.EXTRA_ENGINE_PAGE, index))
+                        finish()
+                    }
+                }, LinearLayout.LayoutParams(0, -1, 1f))
+            }
+        }
+        screen.addView(navTouchLayer, android.widget.FrameLayout.LayoutParams(
+            -1, dp(70), Gravity.BOTTOM
+        ))
+        setContentView(screen)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        val saved = getSharedPreferences("engine_market_state", MODE_PRIVATE)
+        market = saved.getString("market", market) ?: market
+        payout = saved.getString("payout", payout) ?: payout
+        val filter = IntentFilter().apply {
+            addAction(InternalMarketActions.ACTION_MARKET)
+            addAction(InternalMarketActions.ACTION_STATUS)
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(marketReceiver, filter, RECEIVER_NOT_EXPORTED)
+        else { @Suppress("DEPRECATION") registerReceiver(marketReceiver, filter) }
+    }
+
+    override fun onStop() {
+        try { unregisterReceiver(marketReceiver) } catch (_: Exception) {}
+        super.onStop()
+    }
+
+    private fun runIndependentScan() {
+        if (busy) return
+        busy = true
+        scanVisualState = "scanning"
+        scanVisualSignal = "WAIT"
+        scanAnimationPhase = 0f
+        scanAnimationProgress = 0f
+        scanPendingVisualState = null
+        scanPendingVisualSignal = "WAIT"
+        handler.removeCallbacks(scanAnimationTick)
+        handler.post(scanAnimationTick)
+        scanGuideView?.invalidate()
+        scanButton.isEnabled = false
+        status.text = "Memindai chart pada browser Stockity yang tetap tampil..."
+        // MainActivity mempertahankan instance WebView dan EngineWebViewCapture saat
+        // Engine tampil sebagai Activity transparan. Tidak ada perpindahan Activity.
+        EngineWebViewCapture.request { frame, failure ->
+            if (frame == null) {
+                finishScan("GAGAL CAPTURE: ${failure ?: "WebView Stockity belum siap"}")
+            } else {
+                processCapturedFrame(frame)
+            }
+        }
+    }
+
+    private fun processCapturedFrame(frame: EngineWebViewFrame) {
+        val bitmap = frame.bitmap
+        val bands = countMiddleBandPixels(bitmap)
+        val savedUri = saveCapture(bitmap)
+        if (bands < 20) {
+            showCaptureThumbnail(bitmap)
+            finishScan("GAGAL CAPTURE: chart tidak tertangkap (metode " + frame.method + ")\\nPiksel candle pita 10-90%: " + bands +
+                "\\nPNG: " + (savedUri ?: "gagal disimpan") + "\\n" + captureDiagnostics(frame))
+            if (!bitmap.isRecycled) bitmap.recycle()
+            return
+        }
+        recognizer.process(InputImage.fromBitmap(bitmap, 0))
+            .addOnSuccessListener { vision ->
+                val timer = Regex("(?<!\\d)(?::[0-5]\\d|[0-5]?\\d:[0-5]\\d)(?!\\d)")
+                    .findAll(vision.text).map { it.value }.lastOrNull()
+                analyzeFrame(bitmap, timer, frame, bands, savedUri)
+            }
+            .addOnFailureListener { analyzeFrame(bitmap, null, frame, bands, savedUri) }
+    }
+
+    private fun analyzeFrame(bitmap: android.graphics.Bitmap, timer: String?, frame: EngineWebViewFrame, middleBandPixels: Int, savedUri: Uri?) {
+        try {
+            // Samakan sumber umur candle dengan mode Internal: jam perangkat.
+            // OCR countdown (contoh :26) hanya bukti visual tambahan.
+            val age = CandleAgeClock.ageSeconds(System.currentTimeMillis(), 60)
+            val timerSource = if (timer != null) "OCR countdown + jam HP" else "jam HP (CandleAgeClock)"
+            val timerDisplay = timer ?: "OCR countdown tidak terbaca"
+            // Hitung warna candle pada bitmap sebelum deteksi.
+            val sampleWidth = 120
+            val sampleHeight = 100
+            var vividPixels = 0
+            var greenPixels = 0
+            var redPixels = 0
+            val hsv = FloatArray(3)
+            // Sampling merata di seluruh bitmap, bukan hanya pojok kiri atas.
+            for (sy in 0 until sampleHeight) for (sx in 0 until sampleWidth) {
+                val x = (sx * (bitmap.width - 1) / (sampleWidth - 1)).coerceIn(0, bitmap.width - 1)
+                val y = (sy * (bitmap.height - 1) / (sampleHeight - 1)).coerceIn(0, bitmap.height - 1)
+                Color.colorToHSV(bitmap.getPixel(x, y), hsv)
+                if (hsv[1] >= 0.12f && hsv[2] >= 0.16f) {
+                    if (hsv[0] in 75f..165f) { greenPixels++; vividPixels++ }
+                    else if (hsv[0] <= 22f || hsv[0] >= 338f) { redPixels++; vividPixels++ }
+                }
+            }
+            val engineDetection = EngineCandleDetector.detect(bitmap, timer ?: "", null, null, "engine-independent", 60, age, false, minimumCandles = 16)
+            // Read-only comparison on the identical bitmap; do not modify the Internal detector.
+            val internalDetection = CandleDetector.detect(bitmap, timer ?: "", null, null, "engine-capture-compare", 60, age, true)
+            val detection = if (engineDetection.candles.isEmpty() && internalDetection.candles.isNotEmpty()) internalDetection else engineDetection
+            showCaptureThumbnail(internalDetection.annotated ?: engineDetection.annotated ?: bitmap)
+            if (detection.candles.isEmpty()) {
+                finishScan("GAGAL DETEKSI: piksel chart tertangkap, tetapi kedua detektor belum menemukan candle. Tidak ada sinyal WAIT 50/50 yang dibuat.")
+                return
+            }
+            val factorCandles = detection.candles.filterNot { it.clippedTop || it.clippedBottom }
+            val analysis = EngineMarketAnalysis.evaluate(
+                factorCandles, timer != null, timer ?: "",
+                EngineMarketAnalysis.Config(temporaryMinAgeSeconds = 45, candlePeriodSeconds = 60,
+                    phoneCandleAgeSeconds = age, minimumCandles = 16)
+            )
+            val stage5b = Stage5BAnalysis.evaluate(factorCandles, analysis.atr,
+                analysis.temporaryDecision.contains("ikut"))
+            val candle = Stage5CAnalysis.candlestick(factorCandles, analysis.candleAgeSeconds, 45)
+            val bollinger = Stage5CAnalysis.bollingerEma(factorCandles, analysis.candleAgeSeconds, 45)
+            val internalBase = MarketAnalysis.evaluate(factorCandles, true, timer ?: "",
+                MarketAnalysis.Config(temporaryMinAgeSeconds = 45, candlePeriodSeconds = 60,
+                    phoneCandleAgeSeconds = age))
+            val internalStage5b = Stage5BAnalysis.evaluate(factorCandles, internalBase.atr,
+                internalBase.temporaryDecision.contains("ikut"))
+            val internalCandle = Stage5CAnalysis.candlestick(factorCandles, age, 45)
+            val internalBollinger = Stage5CAnalysis.bollingerEma(factorCandles, age, 45)
+            val closeSeries = factorCandles.map { c -> -(c.closeYPrecise.takeIf { it.isFinite() } ?: c.closeY.toDouble()) }
+            val bbWindow = closeSeries.takeLast(20)
+            val bbMiddle = if (bbWindow.size == 20) bbWindow.average() else Double.NaN
+            val bbDeviation = if (bbWindow.size == 20) kotlin.math.sqrt(bbWindow.sumOf { (it - bbMiddle) * (it - bbMiddle) } / 20.0) else Double.NaN
+            val bbUpper = bbMiddle + 2.0 * bbDeviation
+            val bbLower = bbMiddle - 2.0 * bbDeviation
+            val bbPercentB = if (bbWindow.size == 20 && bbUpper != bbLower) (bbWindow.last() - bbLower) / (bbUpper - bbLower) else Double.NaN
+            val internalStrengths = linkedMapOf(
+                "Trend" to (internalBase.trend?.strength ?: 0.0),
+                "Price Action" to internalStage5b.priceAction.strength,
+                "Support / Resistance" to internalStage5b.supportResistance.strength,
+                "Momentum" to (internalBase.momentum?.strength ?: 0.0),
+                "Candlestick" to internalCandle.strength,
+                "Bollinger + EMA" to internalBollinger.strength
+            )
+            val strengths = linkedMapOf(
+                "Trend" to (analysis.trend?.strength ?: 0.0),
+                "Price Action" to stage5b.priceAction.strength,
+                "Support / Resistance" to stage5b.supportResistance.strength,
+                "Momentum" to (analysis.momentum?.strength ?: 0.0),
+                "Candlestick" to candle.strength,
+                "Bollinger + EMA" to bollinger.strength
+            )
+            // Empat faktor opsional yang sama dengan daftar 10 faktor Panel Internal.
+            // Hanya ditambahkan ke laporan; keputusan Engine tetap memakai enam faktor inti di atas.
+            val optionalFactorReadings = OptionalFactorAnalysis.evaluate(factorCandles)
+            val displayedStrengths = linkedMapOf<String, Double>().apply {
+                putAll(strengths)
+                optionalFactorReadings.forEach { (name, reading) -> put(name, reading.strength) }
+            }
+            // Bollinger(20) baru ikut voting setelah tersedia 20 candle valid.
+            val selected = listOf("Trend", "Price Action", "Support / Resistance", "Momentum", "Candlestick") +
+                if (factorCandles.size >= 20) listOf("Bollinger + EMA") else emptyList()
+            val directionDiff = strengths.map { (name, value) ->
+                val internal = internalStrengths[name] ?: 0.0
+                "$name Engine=${if (value > 0) "BUY" else if (value < 0) "SELL" else "NETRAL"} / Internal=${if (internal > 0) "BUY" else if (internal < 0) "SELL" else "NETRAL"}" +
+                    if (value * internal < 0) " [BERLAWANAN]" else ""
+            }.joinToString("\n")
+            val factorDiagnostics = buildString {
+                append("Trend: ${analysis.trendDiagnostics}; candle=${analysis.trendDiagnostics["candleCount"]}\n")
+                append("Price Action: ${stage5b.diagnostics["priceAction"]}; candle=${stage5b.diagnostics["priceActionCandleCount"]}\n")
+                append("Support/Resistance: zona=${stage5b.diagnostics["supportResistanceZones"]}; kandidat=${stage5b.diagnostics["supportResistanceCandidates"]}; candle=${stage5b.diagnostics["supportResistanceCandleCount"]}\n")
+                append("Momentum: ${analysis.momentumDiagnostics}; candle=${analysis.momentumDiagnostics["candleCount"]}\n")
+                append("Candlestick: pola=${candle.diagnostics["pattern"]}; konteks=${candle.diagnostics["context"]}; body/avg=${candle.diagnostics["bodyToAverage"]}; wick atas/bawah=${candle.diagnostics["upperWickToAverage"]}/${candle.diagnostics["lowerWickToAverage"]}; candle=${candle.diagnostics["candleCount"]}; ${candle.label}\n")
+                append("Bollinger+EMA: mid=$bbMiddle; upper=$bbUpper; lower=$bbLower; %B=$bbPercentB; bandwidth=${bollinger.diagnostics["bandwidth"]}; EMA21=${bollinger.diagnostics["ema21"]}; candle=${bollinger.diagnostics["candleCount"]}; ${bollinger.label}; ${bollinger.detail}\n")
+            }
+            var decision = Stage6Engine.evaluateSelected(strengths, selected, analysis.filterPassed,
+                (60 - age).coerceIn(0, 59), prefs.getInt("minimum_score_difference_points", 10).coerceIn(1, 50),
+                Stage6Engine.MIN_BUY_SECONDS)
+            if (market == "--" || payout == "--") decision = decision.copy(signal = "WAIT", waitReason = "Market/payout belum terbaca")
+            val completedVisualState = if (decision.signal == "BUY" || decision.signal == "SELL") "signal" else "neutral"
+            if (scanAnimationProgress >= 1f || scanVisualState == "scan_waiting") {
+                scanVisualState = completedVisualState
+                scanVisualSignal = decision.signal
+                scanPendingVisualState = null
+                scanAnimationPhase = 0f
+                handler.removeCallbacks(scanAnimationTick)
+            } else {
+                // Hasil sudah siap, tetapi hologram baru muncul setelah garis mencapai bawah.
+                scanPendingVisualState = completedVisualState
+                scanPendingVisualSignal = decision.signal
+            }
+            scanGuideView?.invalidate()
+            val report = buildString {
+                append("HASIL: ${decision.signal}\n")
+                append("Market: $market  |  Payout: $payout\n")
+                append("Score: ${"%.3f".format(Locale.US, decision.score)}  |  BUY ${"%.1f".format(Locale.US, decision.buy)}%  |  SELL ${"%.1f".format(Locale.US, decision.sell)}%\n")
+                append("Candle Engine: ${engineDetection.candles.size} | Detektor Internal: ${internalDetection.candles.size} | dipakai: ${if (detection === internalDetection) "Internal fallback" else "Engine"}\n")
+                append("Valid untuk faktor: ${factorCandles.size}\n")
+                append("Capture: ${bitmap.width}x${bitmap.height} | piksel candle warna: $vividPixels (hijau $greenPixels / merah $redPixels)\n")
+                if (detection.error != null) append("Diagnostik detektor: ${detection.error}\n")
+                append("Timer: ${timerDisplay} | umur candle: ${age} dtk | sumber: ${timerSource} | status: terbaca\n")
+                append("Status transaksi: ${if (timer == null) "OCR countdown tidak terbaca; umur dari jam HP" else "countdown OCR terbaca"}\n")
+                append("Filter struktur: ${analysis.filterReason}\n")
+                if (decision.waitReason.isNotBlank()) append("Alasan WAIT: ${decision.waitReason}\n")
+                append("\nHASIL ANALISIS • 10 FAKTOR\n")
+                displayedStrengths.forEach { (name, value) ->
+                    append("$name: ${"%+.3f".format(Locale.US, value)}\n")
+                }
+                append("\nDETAIL NILAI MENTAH FAKTOR\n$factorDiagnostics")
+                optionalFactorReadings.forEach { (name, reading) ->
+                    append("$name: ${reading.detail}\n")
+                }
+                append("\nCATATAN: 4 faktor indikator tambahan ditampilkan sebagai informasi. Keputusan sinyal Engine tetap memakai enam faktor inti.\n")
+                append("SILANG-PERIKSA ARAH ENGINE vs INTERNAL\n$directionDiff\n")
+                append("\n${detection.validationLog()}")
+            }
+            prefs.edit().putString("last_result", report).putLong("last_scan_at", System.currentTimeMillis()).apply()
+            renderProfessionalReport(report)
+            finishScan("Scan selesai.")
+        } catch (error: Exception) {
+            finishScan("GAGAL ANALISIS: ${error.message ?: error.javaClass.simpleName}")
+        } finally {
+            if (!bitmap.isRecycled) bitmap.recycle()
+        }
+    }
+
+private fun renderProfessionalReport(raw: String) {
+    factorTable.removeAllViews()
+    summaryTable.removeAllViews()
+    val summaryHeading = TextView(this).apply {
+        text = "RINGKASAN HASIL SCAN"
+        textSize = 11f
+        setTextColor(Color.rgb(45, 205, 220))
+        typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+        setPadding(dp(8), dp(8), dp(8), dp(8))
+    }
+    summaryTable.addView(summaryHeading)
+    val heading = "HASIL ANALISIS • 10 FAKTOR"
+    val detailHeading = "DETAIL NILAI MENTAH FAKTOR"
+    val headingAt = raw.indexOf(heading)
+    val detailAt = raw.indexOf(detailHeading, (headingAt + heading.length).coerceAtLeast(0))
+    // Tabel faktor adalah bagian tetap dari hasil scan; jangan ikat visibilitasnya
+    // pada status BUY/SELL/WAIT maupun keberadaan blok detail mentah.
+    val hasFactorHeading = headingAt >= 0
+    val factorSectionStart = if (hasFactorHeading) headingAt + heading.length else raw.length
+    val factorSectionEnd = if (detailAt > factorSectionStart) detailAt else raw.length
+    val summaryEnd = if (hasFactorHeading) headingAt else raw.length
+    val summaryLines = raw.substring(0, summaryEnd).lines()
+        .map { it.trim() }
+        .filter { it.isNotBlank() && !it.startsWith("HASIL ANALISIS") }
+    summaryLines.forEach { line ->
+        val splitAt = line.indexOf(':')
+        val label = if (splitAt > 0) line.substring(0, splitAt).trim() else "INFO"
+        val value = if (splitAt > 0) line.substring(splitAt + 1).trim() else line
+        val row = android.widget.TableRow(this@EngineAnalysisActivity).apply {
+            setBackgroundColor(0xff142438.toInt())
+            addView(TextView(this@EngineAnalysisActivity).apply {
+                text = label
+                textSize = 10f
+                setTextColor(Color.WHITE)
+                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(8), dp(7), dp(6), dp(7))
+            }, android.widget.TableRow.LayoutParams(0, -2, 1.0f))
+            addView(TextView(this@EngineAnalysisActivity).apply {
+                text = value
+                textSize = 10f
+                setTextColor(Color.rgb(210, 222, 235))
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(6), dp(7), dp(8), dp(7))
+            }, android.widget.TableRow.LayoutParams(0, -2, 1.7f))
+        }
+        summaryTable.addView(row, android.widget.TableLayout.LayoutParams(-1, -2).apply {
+            bottomMargin = dp(1)
+        })
+    }
+    val thresholdRow = android.widget.TableRow(this@EngineAnalysisActivity).apply {
+        setBackgroundColor(0xff1b3045.toInt())
+        addView(TextView(this@EngineAnalysisActivity).apply {
+            text = "BATAS SELISIH SKOR (POIN)"
+            textSize = 10f
+            setTextColor(Color.WHITE)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), dp(7), dp(6), dp(7))
+        }, android.widget.TableRow.LayoutParams(0, -2, 1.0f))
+        addView(scoreDifferenceInput, android.widget.TableRow.LayoutParams(0, -2, 0.55f).apply {
+            setMargins(dp(4), dp(4), dp(8), dp(4))
+        })
+    }
+    summaryTable.addView(thresholdRow, android.widget.TableLayout.LayoutParams(-1, -2).apply {
+        topMargin = dp(5)
+        bottomMargin = dp(2)
+    })
+    val names = listOf(
+        "Trend", "Price Action", "Support / Resistance", "Momentum", "Candlestick",
+        "Bollinger + EMA", "RSI (14)", "MACD (12,26,9)", "Stochastic (14,3,3)", "ADX (14)"
+    )
+    val factorValues = if (hasFactorHeading) {
+        raw.substring(factorSectionStart, factorSectionEnd)
+            .lines().mapNotNull { line ->
+                val normalized = line.trim()
+                val name = names.firstOrNull { normalized.startsWith("$it:") } ?: return@mapNotNull null
+                val valueText = normalized.substringAfter(":").trim().substringBefore(" ")
+                val value = valueText.toDoubleOrNull() ?: return@mapNotNull null
+                name to value
+            }.toMap()
+    } else emptyMap()
+    val cyan = Color.rgb(45, 205, 220)
+    val green = Color.rgb(65, 220, 145)
+    val red = Color.rgb(255, 105, 105)
+    val muted = Color.rgb(155, 178, 198)
+    fun cell(value: String, color: Int, bold: Boolean = false): TextView =
+        text(value, 11, color, bold).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(7), dp(9), dp(7), dp(9))
+        }
+    fun addRow(label: String, value: String, direction: String, color: Int, header: Boolean = false) {
+        val row = android.widget.TableRow(this@EngineAnalysisActivity).apply {
+            setBackgroundColor(if (header) 0xff1b3045.toInt() else 0xff142438.toInt())
+            addView(cell(label, if (header) cyan else Color.WHITE, header), android.widget.TableRow.LayoutParams(0, -2, 1.55f))
+            addView(cell(value, if (header) cyan else color, true), android.widget.TableRow.LayoutParams(0, -2, 0.75f))
+            addView(cell(direction, if (header) cyan else color, true), android.widget.TableRow.LayoutParams(0, -2, 1.0f))
+        }
+        row.showDividers = LinearLayout.SHOW_DIVIDER_MIDDLE
+        row.dividerDrawable = android.graphics.drawable.ColorDrawable(0xff38536a.toInt())
+        factorTable.addView(row, android.widget.TableLayout.LayoutParams(-1, -2).apply {
+            bottomMargin = dp(1)
+        })
+    }
+    addRow("FAKTOR", "NILAI", "ARAH", cyan, true)
+    names.forEach { name ->
+        val value = factorValues[name]
+        val direction = when {
+            value == null -> "BELUM ADA DATA"
+            kotlin.math.abs(value) < 0.0005 -> "NETRAL"
+            value > 0 -> "BULLISH"
+            else -> "BEARISH"
+        }
+        val color = when (direction) {
+            "BULLISH" -> green
+            "BEARISH" -> red
+            else -> muted
+        }
+        addRow(name, value?.let { "%+.3f".format(Locale.US, it) } ?: "—", direction, color)
+    }
+    resultView.text = if (hasFactorHeading) heading else "$heading\nData faktor belum tersedia pada laporan ini."
+    summaryTable.visibility = android.view.View.VISIBLE
+    resultDetailView.text = if (detailAt >= 0) raw.substring(detailAt).substringAfter("\n", "") else ""
+    rawDetailsExpanded = false
+    detailToggle.text = "DETAIL NILAI MENTAH FAKTOR    ▸"
+    detailToggle.visibility = if (detailAt >= 0) android.view.View.VISIBLE else android.view.View.GONE
+    // Tetap tampilkan header dan seluruh sepuluh baris; nilai yang tidak tersedia
+    // diberi penanda, bukan menghilangkan tabel.
+    factorTable.visibility = android.view.View.VISIBLE
+    resultDetailView.visibility = android.view.View.GONE
+    if (::resultScroll.isInitialized) resultScroll.post { resultScroll.scrollTo(0, 0) }
+}
+
+    private fun countMiddleBandPixels(bitmap: Bitmap): Int {
+        val hsv = FloatArray(3)
+        var count = 0
+        val left = (bitmap.width * 0.03f).toInt().coerceAtLeast(0)
+        val right = (bitmap.width * 0.97f).toInt().coerceAtMost(bitmap.width)
+        val top = (bitmap.height * 0.10f).toInt()
+        val bottom = (bitmap.height * 0.90f).toInt()
+        val stepX = (bitmap.width / 240).coerceAtLeast(1)
+        val stepY = (bitmap.height / 240).coerceAtLeast(1)
+        for (y in top until bottom step stepY) for (x in left until right step stepX) {
+            Color.colorToHSV(bitmap.getPixel(x, y), hsv)
+            if (hsv[1] >= 0.35f && hsv[2] >= 0.25f &&
+                (hsv[0] in 75f..165f || hsv[0] <= 22f || hsv[0] >= 338f)) count++
+        }
+        return count
+    }
+
+    private fun captureDiagnostics(frame: EngineWebViewFrame): String =
+        frame.diagnosticSnapshot.ifBlank { "WebView attached=${frame.webViewAttached}, visible=${frame.webViewVisible}, ukuran=${frame.webViewWidth}x${frame.webViewHeight}" }
+
+    private fun saveCapture(bitmap: Bitmap): Uri? {
+        if (Build.VERSION.SDK_INT < 29) return null
+        return try {
+            val name = "engine_capture_${System.currentTimeMillis()}.png"
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                put(MediaStore.MediaColumns.MIME_TYPE, "image/png")
+                put(MediaStore.MediaColumns.RELATIVE_PATH, "Download/BotStockity")
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return null
+            contentResolver.openOutputStream(uri)?.use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            contentResolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+            uri
+        } catch (_: Exception) { null }
+    }
+
+    private fun showCaptureThumbnail(bitmap: Bitmap) {
+        val preview = bitmap.copy(Bitmap.Config.ARGB_8888, true)
+        val canvas = Canvas(preview)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.YELLOW; style = Paint.Style.STROKE; strokeWidth = (bitmap.width / 360f).coerceAtLeast(2f)
+        }
+        canvas.drawRect(RectF(0f, bitmap.height * 0.10f, bitmap.width.toFloat(), bitmap.height * 0.90f), paint)
+        capturePreview.setImageBitmap(preview)
+        capturePreview.visibility = android.view.View.VISIBLE
+    }
+
+    private fun finishScan(message: String) {
+        handler.post {
+            if (scanPendingVisualState == null) {
+                busy = false
+                handler.removeCallbacks(scanAnimationTick)
+                if (scanVisualState == "scanning" || scanVisualState == "scan_waiting") scanVisualState = "idle"
+                scanButton.isEnabled = true
+            } else {
+                // Pertahankan animasi sampai garis selesai turun, lalu tampilkan sinyal.
+                busy = true
+                scanButton.isEnabled = false
+            }
+            scanGuideView?.invalidate()
+            status.text = message
+        }
+    }
+
+
+    private fun text(value: String, size: Int, color: Int, bold: Boolean = false) = TextView(this).apply {
+        text = value; textSize = size.toFloat(); setTextColor(color)
+        if (bold) typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+        setPadding(0, dp(5), 0, dp(5))
+    }
+    private fun dp(value: Int) = (value * resources.displayMetrics.density + 0.5f).toInt()
+    override fun onDestroy() {
+        handler.removeCallbacks(scanAnimationTick)
+        try { recognizer.close() } catch (_: Exception) {}
+        super.onDestroy()
+    }
+}

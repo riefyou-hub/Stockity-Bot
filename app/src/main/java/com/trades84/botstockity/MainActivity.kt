@@ -92,6 +92,13 @@ private class DashboardNavIcon(context: Context, private val iconType: Int) : Vi
                 canvas.drawLine(12f, 7.5f, 12f, 12f, iconPaint)
                 canvas.drawLine(12f, 12f, 15.5f, 14.5f, iconPaint)
             }
+            3 -> {
+                canvas.drawCircle(12f, 12f, 3f, iconPaint)
+                canvas.drawArc(4f, 4f, 20f, 20f, 210f, 250f, false, iconPaint)
+                canvas.drawLine(12f, 2.5f, 12f, 6f, iconPaint)
+                canvas.drawLine(17.5f, 7f, 20.5f, 4.5f, iconPaint)
+                canvas.drawLine(17.5f, 17f, 20.5f, 19.5f, iconPaint)
+            }
             4 -> {
                 canvas.drawCircle(12f, 12f, 3f, iconPaint)
                 canvas.drawArc(5f, 3f, 19f, 21f, 0f, 360f, false, iconPaint)
@@ -153,6 +160,16 @@ class MainActivity : Activity() {
     private var bottomNavigation: LinearLayout? = null
     private var stockityNavVisible = true
     private var currentPage = 0
+    private var engineCaptureRequestInProgress = false
+    private var engineCapturePreviousPage = 0
+    private var navigateToPage: ((Int) -> Unit)? = null
+    private val engineNavigationReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == ACTION_ENGINE_NAVIGATE) {
+                navigateToPage?.invoke(intent.getIntExtra(EXTRA_ENGINE_PAGE, 0).coerceIn(0, 4))
+            }
+        }
+    }
     private var stockityStateRestored = false
     private var stockityFirstLoadDone = false
     private val stockityReaderHandler = Handler(Looper.getMainLooper())
@@ -360,6 +377,12 @@ class MainActivity : Activity() {
                     Uri.parse("package:" + packageName)))
             }
         })
+        panelSection.addView(actionButton("ENGINE ANALYSIS") {
+            // Engine berjalan sebagai overlay transparan di atas WebView Stockity yang sama.
+            // Pastikan host browser aktif dahulu; halaman Strategi sendiri menyembunyikan browser.
+            navigateToPage?.invoke(1)
+            startActivity(Intent(this@MainActivity, EngineAnalysisActivity::class.java))
+        })
         analysisSections.add(panelSection)
         body.layoutParams = android.view.ViewGroup.LayoutParams(
             android.view.ViewGroup.LayoutParams.MATCH_PARENT,
@@ -473,19 +496,20 @@ class MainActivity : Activity() {
         fun showPage(index: Int) {
             currentPage = index
             val inStockity = index == 1
+            val inSharedBrowser = index == 1
             updateInternalPanelHostVisibility(inStockity)
-            if (inStockity) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            if (inSharedBrowser) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            scroll.visibility = if (inStockity) View.GONE else View.VISIBLE
-            browserHost.visibility = if (inStockity) View.VISIBLE else View.GONE
-            if (inStockity) {
+            scroll.visibility = if (inSharedBrowser) View.GONE else View.VISIBLE
+            browserHost.visibility = if (inSharedBrowser) View.VISIBLE else View.GONE
+            if (inSharedBrowser) {
                 ensureStockityLoaded()
                 stockityReaderHandler.removeCallbacks(stockityReadLoop)
                 stockityReaderHandler.post(stockityReadLoop)
             } else {
                 stockityReaderHandler.removeCallbacks(stockityReadLoop)
             }
-            if (!inStockity) {
+            if (!inSharedBrowser) {
                 body.removeAllViews()
                 pages[index].forEach { body.addView(it) }
             }
@@ -504,12 +528,16 @@ class MainActivity : Activity() {
                 )
             }
             val contentParams = contentContainer.layoutParams as FrameLayout.LayoutParams
-            contentParams.bottomMargin = if (inStockity) 0 else dp(70)
+            contentParams.bottomMargin = if (inSharedBrowser) 0 else dp(70)
             contentContainer.layoutParams = contentParams
-            if (!inStockity) scroll.scrollTo(0, 0)
+            if (!inSharedBrowser) scroll.scrollTo(0, 0)
         }
-        navIcons = navLabels.indices.map { index ->
-            DashboardNavIcon(this, index).apply {
+        navigateToPage = { index -> showPage(index) }
+        val engineNavFilter = IntentFilter(ACTION_ENGINE_NAVIGATE)
+        if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(engineNavigationReceiver, engineNavFilter, RECEIVER_NOT_EXPORTED)
+        else { @Suppress("DEPRECATION") registerReceiver(engineNavigationReceiver, engineNavFilter) }
+        navIcons = listOf(0, 1, 2, 4, 5).mapIndexed { index, iconType ->
+            DashboardNavIcon(this, iconType).apply {
                 layoutParams = LinearLayout.LayoutParams(dp(25), dp(25))
                 contentDescription = navLabels[index]
             }
@@ -539,7 +567,7 @@ class MainActivity : Activity() {
         navItems.forEach { bottomNav.addView(it) }
         bottomNavigation = bottomNav
         root.addView(bottomNav, FrameLayout.LayoutParams(-1, dp(70), Gravity.BOTTOM))
-        showPage(0)
+        showPage(intent.getIntExtra("open_page_after_engine", 0).coerceIn(0, 4))
         setContentView(root)
         val splash = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -683,8 +711,10 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        handleEngineCaptureIntent()
         stockityWebView?.let { webView ->
             InternalWebViewCapture.attach(this, webView, bottomNavigation)
+            EngineWebViewCapture.attach(this, webView, bottomNavigation)
         }
         updateInternalPanelHostVisibility(currentPage == 1)
         if (currentPage == 1) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -697,6 +727,105 @@ class MainActivity : Activity() {
         super.onUserLeaveHint()
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleEngineCaptureIntent()
+    }
+
+    private fun handleEngineCaptureIntent() {
+        val requestId = intent?.takeIf { it.action == ACTION_ENGINE_CAPTURE_REQUEST }
+            ?.getStringExtra(EXTRA_ENGINE_CAPTURE_REQUEST_ID) ?: return
+        if (engineCaptureRequestInProgress) return
+        engineCaptureRequestInProgress = true
+        engineCapturePreviousPage = currentPage
+        navigateToPage?.invoke(1)
+        val webView = stockityWebView
+        if (webView == null) {
+            finishEngineCaptureRequest(requestId, null, "WebView Stockity belum dibuat")
+            return
+        }
+        // Wait for two compositor frames, then retry only Engine requests whose
+        // PixelCopy result is technically successful but contains no chart pixels.
+        captureEngineFrameWithRetry(requestId, webView, 1)
+    }
+
+    private fun captureEngineFrameWithRetry(requestId: String, webView: WebView, attempt: Int) {
+        if (!engineCaptureRequestInProgress || !EngineCaptureCoordinator.isActive()) return
+        webView.postOnAnimation {
+            webView.postOnAnimation {
+                if (!webView.isAttachedToWindow || !webView.isShown ||
+                    webView.width <= 0 || webView.height <= 0 || webView.windowToken == null) {
+                    finishEngineCaptureRequest(requestId, null, "WebView Stockity belum attached/visible/layout (percobaan $attempt)")
+                    return@postOnAnimation
+                }
+                InternalWebViewCapture.request { frame, failure ->
+                    if (frame == null) {
+                        if (attempt < 3 && engineCaptureRequestInProgress) {
+                            stockityReaderHandler.postDelayed({
+                                captureEngineFrameWithRetry(requestId, webView, attempt + 1)
+                            }, 180L)
+                        } else {
+                            finishEngineCaptureRequest(requestId, null,
+                                failure ?: "PixelCopy gagal setelah 3 percobaan: kemungkinan scan Internal sedang berjalan")
+                        }
+                    } else {
+                        val middlePixels = countEngineCaptureMiddlePixels(frame.bitmap)
+                        if (middlePixels < 20 && attempt < 3 && engineCaptureRequestInProgress) {
+                            frame.bitmap.recycle()
+                            stockityReaderHandler.postDelayed({
+                                captureEngineFrameWithRetry(requestId, webView, attempt + 1)
+                            }, 180L)
+                        } else if (middlePixels < 20) {
+                            finishEngineCaptureRequest(requestId, null,
+                                "GAGAL CAPTURE: PixelCopy menghasilkan frame gelap setelah 3 percobaan (piksel warna pita tengah=$middlePixels)")
+                            frame.bitmap.recycle()
+                        } else {
+                            finishEngineCaptureRequest(requestId, frame.bitmap, null)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** Sampling ringan hanya untuk validasi frame Engine; tidak mengubah bitmap atau detektor Internal. */
+    private fun countEngineCaptureMiddlePixels(bitmap: android.graphics.Bitmap): Int {
+        val hsv = FloatArray(3)
+        var count = 0
+        val left = (bitmap.width * 0.03f).toInt().coerceAtLeast(0)
+        val right = (bitmap.width * 0.97f).toInt().coerceAtMost(bitmap.width)
+        val top = (bitmap.height * 0.10f).toInt()
+        val bottom = (bitmap.height * 0.90f).toInt()
+        val stepX = (bitmap.width / 240).coerceAtLeast(1)
+        val stepY = (bitmap.height / 240).coerceAtLeast(1)
+        for (y in top until bottom step stepY) for (x in left until right step stepX) {
+            android.graphics.Color.colorToHSV(bitmap.getPixel(x, y), hsv)
+            if (hsv[1] >= 0.35f && hsv[2] >= 0.25f &&
+                (hsv[0] in 75f..165f || hsv[0] <= 22f || hsv[0] >= 338f)) count++
+        }
+        return count
+    }
+
+    private fun finishEngineCaptureRequest(requestId: String, bitmap: android.graphics.Bitmap?, failure: String?) {
+        engineCaptureRequestInProgress = false
+        val webView = stockityWebView
+        val location = IntArray(2)
+        webView?.getLocationInWindow(location)
+        val diagnostics = if (webView == null) "WebView tidak tersedia saat capture" else
+            "WebView attached=${webView.isAttachedToWindow}, visible=${webView.isShown}, " +
+            "ukuran=${webView.width}x${webView.height}, posisi=${location[0]},${location[1]}, " +
+            "layerType=${webView.layerType}, hardwareAccelerated=${webView.isHardwareAccelerated}, " +
+            "activityResumed=${!isFinishing && !isDestroyed}"
+        EngineCaptureCoordinator.complete(requestId, bitmap, failure, diagnostics)
+        navigateToPage?.invoke(engineCapturePreviousPage.coerceIn(0, 4))
+        // Return to the existing Engine screen instance; do not recreate the browser Activity.
+        startActivity(Intent(this, EngineAnalysisActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        intent?.action = null
+        intent?.removeExtra(EXTRA_ENGINE_CAPTURE_REQUEST_ID)
+    }
+
     override fun onPause() {
         updateInternalPanelHostVisibility(false)
         window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -706,8 +835,11 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        navigateToPage = null
+        try { unregisterReceiver(engineNavigationReceiver) } catch (_: Exception) {}
         stockityReaderHandler.removeCallbacks(stockityReadLoop)
         InternalWebViewCapture.detach(this)
+        EngineWebViewCapture.detach(this)
         stockityWebViewReader.close()
         stockityWebView?.apply { stopLoading(); removeAllViews(); destroy() }
         stockityWebView = null
@@ -928,6 +1060,10 @@ class MainActivity : Activity() {
     private fun dp(value: Int) = (value * resources.displayMetrics.density + 0.5f).toInt()
 
     companion object {
+        const val ACTION_ENGINE_NAVIGATE = "com.trades84.botstockity.ENGINE_NAVIGATE"
+        const val EXTRA_ENGINE_PAGE = "engine_navigation_page"
+        const val ACTION_ENGINE_CAPTURE_REQUEST = "com.trades84.botstockity.ENGINE_CAPTURE_REQUEST"
+        const val EXTRA_ENGINE_CAPTURE_REQUEST_ID = "engine_capture_request_id"
         private const val STOCKITY_START_URL = "https://stockity-mr.com/auth?invite_code=8a7c5dcebfbb153fe2789f292b8dccd1#SignUp"
     }
 }
