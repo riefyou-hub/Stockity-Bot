@@ -345,6 +345,7 @@ class EngineAnalysisActivity : Activity() {
             addView(capturePreview, LinearLayout.LayoutParams(-1, dp(130)))
             addView(resultView, LinearLayout.LayoutParams(-1, -2))
             addView(summaryTable, LinearLayout.LayoutParams(-1, -2))
+            addView(scoreSettingRow, LinearLayout.LayoutParams(-1, dp(44)))
             addView(factorTable, LinearLayout.LayoutParams(-1, -2))
             addView(detailToggle, LinearLayout.LayoutParams(-1, -2))
             addView(resultDetailView, LinearLayout.LayoutParams(-1, -2))
@@ -440,11 +441,6 @@ class EngineAnalysisActivity : Activity() {
             }
         }
         scoreSettingRow.addView(scoreDifferenceInput, LinearLayout.LayoutParams(dp(64), dp(38)))
-        root.addView(scoreSettingRow, LinearLayout.LayoutParams(-1, dp(44)).apply {
-            marginStart = dp(12)
-            marginEnd = dp(12)
-        })
-
         // Scan button berada paling bawah, tepat di atas navigasi, menutup area BUY/SELL.
         root.addView(scanButton, LinearLayout.LayoutParams(-1, dp(54)).apply {
             topMargin = 0
