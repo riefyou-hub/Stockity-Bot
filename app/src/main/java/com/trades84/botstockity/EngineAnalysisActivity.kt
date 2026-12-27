@@ -695,15 +695,13 @@ private fun renderProfessionalReport(raw: String) {
     val detailHeading = "DETAIL NILAI MENTAH FAKTOR"
     val headingAt = raw.indexOf(heading)
     val detailAt = raw.indexOf(detailHeading, (headingAt + heading.length).coerceAtLeast(0))
-    if (headingAt < 0 || detailAt <= headingAt) {
-        resultView.text = raw
-        summaryTable.visibility = android.view.View.GONE
-        factorTable.visibility = android.view.View.GONE
-        detailToggle.visibility = android.view.View.GONE
-        resultDetailView.visibility = android.view.View.GONE
-        return
-    }
-    val summaryLines = raw.substring(0, headingAt).lines()
+    // Tabel faktor adalah bagian tetap dari hasil scan; jangan ikat visibilitasnya
+    // pada status BUY/SELL/WAIT maupun keberadaan blok detail mentah.
+    val hasFactorHeading = headingAt >= 0
+    val factorSectionStart = if (hasFactorHeading) headingAt + heading.length else raw.length
+    val factorSectionEnd = if (detailAt > factorSectionStart) detailAt else raw.length
+    val summaryEnd = if (hasFactorHeading) headingAt else raw.length
+    val summaryLines = raw.substring(0, summaryEnd).lines()
         .map { it.trim() }
         .filter { it.isNotBlank() && !it.startsWith("HASIL ANALISIS") }
     summaryLines.forEach { line ->
@@ -754,12 +752,16 @@ private fun renderProfessionalReport(raw: String) {
         "Trend", "Price Action", "Support / Resistance", "Momentum", "Candlestick",
         "Bollinger + EMA", "RSI (14)", "MACD (12,26,9)", "Stochastic (14,3,3)", "ADX (14)"
     )
-    val factorValues = raw.substring(headingAt + heading.length, detailAt)
-        .lines().mapNotNull { line ->
-            val name = names.firstOrNull { line.trimStart().startsWith("$it:") } ?: return@mapNotNull null
-            val value = line.substringAfter(":").trim().toDoubleOrNull() ?: return@mapNotNull null
-            name to value
-        }.toMap()
+    val factorValues = if (hasFactorHeading) {
+        raw.substring(factorSectionStart, factorSectionEnd)
+            .lines().mapNotNull { line ->
+                val normalized = line.trim()
+                val name = names.firstOrNull { normalized.startsWith("$it:") } ?: return@mapNotNull null
+                val valueText = normalized.substringAfter(":").trim().substringBefore(Regex("\\s"))
+                val value = valueText.toDoubleOrNull() ?: return@mapNotNull null
+                name to value
+            }.toMap()
+    } else emptyMap()
     val cyan = Color.rgb(45, 205, 220)
     val green = Color.rgb(65, 220, 145)
     val red = Color.rgb(255, 105, 105)
@@ -784,8 +786,9 @@ private fun renderProfessionalReport(raw: String) {
     }
     addRow("FAKTOR", "NILAI", "ARAH", cyan, true)
     names.forEach { name ->
-        val value = factorValues[name] ?: return@forEach
+        val value = factorValues[name]
         val direction = when {
+            value == null -> "BELUM ADA DATA"
             kotlin.math.abs(value) < 0.0005 -> "NETRAL"
             value > 0 -> "BULLISH"
             else -> "BEARISH"
@@ -795,14 +798,16 @@ private fun renderProfessionalReport(raw: String) {
             "BEARISH" -> red
             else -> muted
         }
-        addRow(name, "%+.3f".format(Locale.US, value), direction, color)
+        addRow(name, value?.let { "%+.3f".format(Locale.US, it) } ?: "—", direction, color)
     }
-    resultView.text = heading
+    resultView.text = if (hasFactorHeading) heading else "$heading\nData faktor belum tersedia pada laporan ini."
     summaryTable.visibility = android.view.View.VISIBLE
-    resultDetailView.text = raw.substring(detailAt).substringAfter("\n", "")
+    resultDetailView.text = if (detailAt >= 0) raw.substring(detailAt).substringAfter("\n", "") else ""
     rawDetailsExpanded = false
     detailToggle.text = "DETAIL NILAI MENTAH FAKTOR    ▸"
-    detailToggle.visibility = android.view.View.VISIBLE
+    detailToggle.visibility = if (detailAt >= 0) android.view.View.VISIBLE else android.view.View.GONE
+    // Tetap tampilkan header dan seluruh sepuluh baris; nilai yang tidak tersedia
+    // diberi penanda, bukan menghilangkan tabel.
     factorTable.visibility = android.view.View.VISIBLE
     resultDetailView.visibility = android.view.View.GONE
     if (::resultScroll.isInitialized) resultScroll.post { resultScroll.scrollTo(0, 0) }
