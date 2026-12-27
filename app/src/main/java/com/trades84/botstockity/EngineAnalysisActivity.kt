@@ -334,6 +334,9 @@ class EngineAnalysisActivity : Activity() {
             adjustViewBounds = true
             scaleType = ImageView.ScaleType.FIT_CENTER
             visibility = android.view.View.GONE
+            isClickable = true
+            contentDescription = "Sentuh untuk melihat screenshot Engine ukuran besar"
+            setOnClickListener { openScreenshotZoom() }
         }
         // Pengaturan ambang selisih BUY/SELL untuk keputusan Engine.
         val scoreSettingRow = LinearLayout(this).apply {
@@ -913,6 +916,68 @@ private fun renderProfessionalReport(raw: String) {
             contentResolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
             uri
         } catch (_: Exception) { null }
+    }
+
+    private fun openScreenshotZoom() {
+        val source = capturePreview.drawable ?: return
+        val dialog = android.app.Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
+        val root = android.widget.FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        val image = ImageView(this).apply {
+            setImageDrawable(source)
+            scaleType = ImageView.ScaleType.MATRIX
+            contentDescription = "Screenshot Engine, cubit untuk memperbesar dan geser untuk melihat detail"
+        }
+        val matrix = android.graphics.Matrix()
+        val values = FloatArray(9)
+        var lastX = 0f
+        var lastY = 0f
+        var dragging = false
+        val detector = android.view.ScaleGestureDetector(this, object : android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            override fun onScale(detector: android.view.ScaleGestureDetector): Boolean {
+                matrix.postScale(detector.scaleFactor, detector.scaleFactor, detector.focusX, detector.focusY)
+                image.imageMatrix = matrix
+                return true
+            }
+        })
+        image.setOnTouchListener { _, event ->
+            detector.onTouchEvent(event)
+            when (event.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> { lastX = event.x; lastY = event.y; dragging = true }
+                android.view.MotionEvent.ACTION_MOVE -> if (dragging && !detector.isInProgress && event.pointerCount == 1) {
+                    matrix.postTranslate(event.x - lastX, event.y - lastY)
+                    image.imageMatrix = matrix
+                    lastX = event.x; lastY = event.y
+                }
+                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> dragging = false
+            }
+            true
+        }
+        root.addView(image, android.widget.FrameLayout.LayoutParams(-1, -1))
+        val close = Button(this).apply {
+            text = "✕"
+            textSize = 20f
+            setTextColor(Color.WHITE)
+            setBackgroundColor(0x990d1b2a.toInt())
+            setOnClickListener { dialog.dismiss() }
+        }
+        root.addView(close, android.widget.FrameLayout.LayoutParams(dp(52), dp(52), Gravity.TOP or Gravity.END).apply {
+            topMargin = dp(18); marginEnd = dp(16)
+        })
+        dialog.setContentView(root)
+        dialog.window?.setBackgroundDrawableResource(android.R.color.black)
+        dialog.show()
+        dialog.window?.setLayout(-1, -1)
+        image.post {
+            val drawable = image.drawable ?: return@post
+            val vw = image.width.toFloat(); val vh = image.height.toFloat()
+            if (vw <= 0f || vh <= 0f || drawable.intrinsicWidth <= 0 || drawable.intrinsicHeight <= 0) return@post
+            val fit = minOf(vw / drawable.intrinsicWidth, vh / drawable.intrinsicHeight)
+            val left = (vw - drawable.intrinsicWidth * fit) / 2f
+            val top = (vh - drawable.intrinsicHeight * fit) / 2f
+            matrix.setScale(fit, fit)
+            matrix.postTranslate(left, top)
+            image.imageMatrix = matrix
+        }
     }
 
     private fun showCaptureThumbnail(bitmap: Bitmap) {
