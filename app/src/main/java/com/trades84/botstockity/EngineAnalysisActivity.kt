@@ -409,7 +409,12 @@ class EngineAnalysisActivity : Activity() {
                 isAllCaps = false
                 setTextColor(Color.WHITE)
                 setOnClickListener {
-                    val weights = AdaptiveFactorWeights.recordOutcome(prefs, outcome)
+                    AdaptiveFactorWeights.recordOutcome(prefs, outcome)
+                    // Setelah WIN/LOSS/BATAL dikonfirmasi, hilangkan visual BUY/SELL dari chart.
+                    scanVisualState = "idle"
+                    scanVisualSignal = "WAIT"
+                    scanPendingVisualState = null
+                    scanGuideView?.invalidate()
                     outcomeRow.visibility = if (AdaptiveFactorWeights.hasPending(prefs)) android.view.View.VISIBLE else android.view.View.GONE
                     val count = AdaptiveFactorWeights.sampleCount(prefs)
                     android.widget.Toast.makeText(this@EngineAnalysisActivity,
