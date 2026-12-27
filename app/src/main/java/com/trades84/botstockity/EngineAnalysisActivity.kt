@@ -176,49 +176,8 @@ class EngineAnalysisActivity : Activity() {
                 val top = centerY - boxHeight / 2f
                 val bottom = centerY + boxHeight / 2f
                 canvas.drawRoundRect(left, top, right, bottom, dp(14).toFloat(), dp(14).toFloat(), framePaint)
-                when (scanVisualState) {
-                    "scanning", "scan_waiting" -> {
-                        val travel = scanAnimationProgress.coerceIn(0f, 1f)
-                        val scanY = top + dp(18) + (bottom - top - dp(36)) * travel
-                        canvas.drawLine(left + dp(2), scanY, right - dp(2), scanY, linePaint)
-                    }
-                    "signal" -> {
-                        val isBuy = scanVisualSignal == "BUY"
-                        val signalColor = if (isBuy) Color.rgb(35, 255, 95) else Color.rgb(255, 76, 83)
-                        val cx = centerX
-                        val cy = (top + bottom) / 2f
-                        val radius = minOf(boxWidth, boxHeight) * 0.205f
-                        val pulse = 1f + 0.025f * kotlin.math.sin(scanAnimationPhase.toDouble()).toFloat()
-                        signalRingPaint.color = Color.argb(145, Color.red(signalColor), Color.green(signalColor), Color.blue(signalColor))
-                        signalRingPaint.setShadowLayer(dp(12).toFloat(), 0f, 0f, signalColor)
-                        signalAccentPaint.color = Color.argb(205, Color.red(signalColor), Color.green(signalColor), Color.blue(signalColor))
-                        signalAccentPaint.setShadowLayer(dp(9).toFloat(), 0f, 0f, signalColor)
-                        signalTextPaint.color = signalColor
-                        signalTextPaint.textSize = dp(37).toFloat()
-                        signalTextPaint.setShadowLayer(dp(12).toFloat(), 0f, 0f, signalColor)
-                        signalArrowPaint.color = signalColor
-                        signalArrowPaint.setShadowLayer(dp(10).toFloat(), 0f, 0f, signalColor)
-                        canvas.drawCircle(cx, cy, radius * pulse, signalRingPaint)
-                        signalAccentPaint.strokeWidth = dp(1).toFloat()
-                        canvas.drawCircle(cx, cy, radius * 0.88f, signalAccentPaint)
-                        signalAccentPaint.strokeWidth = dp(3).toFloat()
-                        canvas.drawArc(cx - radius * 1.08f, cy - radius * 1.08f, cx + radius * 1.08f, cy + radius * 1.08f,
-                            if (isBuy) 205f else 25f, 125f, false, signalAccentPaint)
-                        val arrow = android.graphics.Path().apply {
-                            // Ujung panah BUY berada di atas; ujung panah SELL berada di bawah.
-                            val direction = if (isBuy) 1f else -1f
-                            val y = cy - radius * 0.08f
-                            moveTo(cx - radius * 0.30f, y + direction * radius * 0.04f)
-                            lineTo(cx, y - direction * radius * 0.25f)
-                            lineTo(cx + radius * 0.30f, y + direction * radius * 0.04f)
-                            moveTo(cx - radius * 0.30f, y + direction * radius * 0.27f)
-                            lineTo(cx, y - direction * radius * 0.02f)
-                            lineTo(cx + radius * 0.30f, y + direction * radius * 0.27f)
-                        }
-                        canvas.drawPath(arrow, signalArrowPaint)
-                        canvas.drawText(scanVisualSignal, cx, cy + radius * 0.58f, signalTextPaint)
-                    }
-                }
+                // Animasi garis pemindai dihapus; bingkai scan tetap statis.
+
                 // Handle tengah bawah hanya mengubah tinggi; lebar bingkai selalu selebar layar.
                 canvas.drawCircle(centerX, bottom, dp(10).toFloat(), linePaint)
             }
@@ -280,7 +239,7 @@ class EngineAnalysisActivity : Activity() {
         })
 
         scanButton = Button(this).apply {
-            text = "⌗   SCAN ENGINE"
+            text = "SCAN ENGINE"
             textSize = 16f
             setTextColor(Color.WHITE)
             setBackgroundColor(Color.rgb(0, 145, 175))
