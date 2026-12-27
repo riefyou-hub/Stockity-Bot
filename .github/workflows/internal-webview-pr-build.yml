@@ -20,8 +20,8 @@ jobs:
     runs-on: ubuntu-latest
     env:
       HAS_SIGNING_KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
-      APP_VERSION: "0.20"
-      APP_VERSION_CODE: "571"
+      APP_VERSION: "0.21"
+      APP_VERSION_CODE: "572"
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -52,7 +52,7 @@ jobs:
           BASE_SHA: ae8da149842722fee416be94dc5e4a7e7f7d6311
         run: |
           set -euo pipefail
-          if [[ "$GITHUB_HEAD_REF" == "feature/vps-signal-panel-ui" || "$GITHUB_REF_NAME" == "feature/vps-signal-panel-ui" ]]; then
+          if [[ "$GITHUB_HEAD_REF" == "feature/vps-signal-panel-ui" || "$GITHUB_HEAD_REF" == "restore/v020-run109-to-v021" || "$GITHUB_REF_NAME" == "feature/vps-signal-panel-ui" || "$GITHUB_HEAD_REF" == "restore/v020-run109-to-v021" ]]; then
             # Manual scan bubble is an INTERNAL-only change; EXTERNAL must remain untouched.
             git diff --exit-code origin/main HEAD -- app/src/main/java/com/trades84/botstockity/OverlayService.kt
           elif [[ "$GITHUB_REF_NAME" == "fix/internal-csv-audit-v0538" || "${GITHUB_HEAD_REF:-}" == "fix/internal-csv-audit-v0538" || "$GITHUB_REF_NAME" == "fix/internal-market-reader-v0540" || "${GITHUB_HEAD_REF:-}" == "fix/internal-market-reader-v0540" || "$GITHUB_REF_NAME" == "fix/internal-market-reader-v0541" || "${GITHUB_HEAD_REF:-}" == "fix/internal-market-reader-v0541" || "$GITHUB_REF_NAME" == "fix/internal-market-diagnostics-dialog-v0542" || "${GITHUB_HEAD_REF:-}" == "fix/internal-market-diagnostics-dialog-v0542" || "$GITHUB_REF_NAME" == "feature/automatic-calculator-v0556" || "${GITHUB_HEAD_REF:-}" == "feature/automatic-calculator-v0556" || "$GITHUB_REF_NAME" == "fix/automatic-calculator-v0557" || "${GITHUB_HEAD_REF:-}" == "fix/automatic-calculator-v0557" || "$GITHUB_REF_NAME" == "fix/automatic-calculator-v0558" || "${GITHUB_HEAD_REF:-}" == "fix/automatic-calculator-v0558" || "$GITHUB_REF_NAME" == "feature/riefyou-identity-v0559" || "${GITHUB_HEAD_REF:-}" == "feature/riefyou-identity-v0559" || "$GITHUB_REF_NAME" == "fix/internal-browser-keep-screen-on-v0560" || "${GITHUB_HEAD_REF:-}" == "fix/internal-browser-keep-screen-on-v0560" ]]; then
@@ -183,7 +183,7 @@ jobs:
           test -n "$ACTUAL_APP_ID"
           echo "CURRENT_CERT_SHA256=$CURRENT_FP"
           echo "APK_APPLICATION_ID=$ACTUAL_APP_ID"
-          if [[ "${GITHUB_HEAD_REF:-}" == "feature/vps-signal-panel-ui" || "$GITHUB_REF_NAME" == "feature/vps-signal-panel-ui" ]]; then
+          if [[ "${GITHUB_HEAD_REF:-}" == "feature/vps-signal-panel-ui" || "$GITHUB_HEAD_REF" == "restore/v020-run109-to-v021" || "$GITHUB_REF_NAME" == "feature/vps-signal-panel-ui" || "$GITHUB_HEAD_REF" == "restore/v020-run109-to-v021" ]]; then
             test "$ACTUAL_APP_ID" = "com.riefyou.stockitybot"
             if [ "$ACTUAL_APP_ID" = "com.trades84.botstockity" ]; then
               echo "::error::VPS test APK must keep a separate applicationId from the Trade84 installation."
