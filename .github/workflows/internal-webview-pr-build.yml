@@ -183,7 +183,7 @@ jobs:
           test -n "$ACTUAL_APP_ID"
           echo "CURRENT_CERT_SHA256=$CURRENT_FP"
           echo "APK_APPLICATION_ID=$ACTUAL_APP_ID"
-          if [[ "${GITHUB_HEAD_REF:-}" == "feature/vps-signal-panel-ui" || "$GITHUB_HEAD_REF" == "restore/v020-run109-to-v021" || "$GITHUB_HEAD_REF" == "restore/v021-run122-to-v022" || "$GITHUB_REF_NAME" == "feature/vps-signal-panel-ui" || "$GITHUB_HEAD_REF" == "restore/v020-run109-to-v021" || "$GITHUB_REF_NAME" == "restore/v021-run122-to-v022" ]]; then
+          if [[ "${GITHUB_HEAD_REF:-}" == "feature/vps-signal-panel-ui" || "$GITHUB_HEAD_REF" == "restore/v020-run109-to-v021" || "$GITHUB_HEAD_REF" == "restore/v021-run122-to-v022" || "$GITHUB_HEAD_REF" == "feature/engine-score-difference-setting" || "$GITHUB_REF_NAME" == "feature/vps-signal-panel-ui" || "$GITHUB_HEAD_REF" == "restore/v020-run109-to-v021" || "$GITHUB_REF_NAME" == "restore/v021-run122-to-v022" || "$GITHUB_REF_NAME" == "feature/engine-score-difference-setting" ]]; then
             test "$ACTUAL_APP_ID" = "com.riefyou.stockitybot"
             if [ "$ACTUAL_APP_ID" = "com.trades84.botstockity" ]; then
               echo "::error::VPS test APK must keep a separate applicationId from the Trade84 installation."
