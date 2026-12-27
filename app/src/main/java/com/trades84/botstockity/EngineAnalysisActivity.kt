@@ -41,6 +41,7 @@ class EngineAnalysisActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var resultView: TextView
     private lateinit var capturePreview: ImageView
+    private lateinit var summaryTable: android.widget.TableLayout
     private lateinit var factorTable: android.widget.TableLayout
     private lateinit var resultDetailView: TextView
     private lateinit var scanButton: Button
@@ -309,6 +310,10 @@ class EngineAnalysisActivity : Activity() {
             setLineSpacing(dp(3).toFloat(), 1.02f)
         }
         resultView.setPadding(dp(8), dp(8), dp(8), dp(8))
+        summaryTable = android.widget.TableLayout(this).apply {
+            isStretchAllColumns = true
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+        }
         factorTable = android.widget.TableLayout(this).apply {
             isStretchAllColumns = true
             setPadding(dp(4), dp(4), dp(4), dp(8))
@@ -326,6 +331,7 @@ class EngineAnalysisActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             addView(capturePreview, LinearLayout.LayoutParams(-1, dp(130)))
             addView(resultView, LinearLayout.LayoutParams(-1, -2))
+            addView(summaryTable, LinearLayout.LayoutParams(-1, -2))
             addView(factorTable, LinearLayout.LayoutParams(-1, -2))
             addView(resultDetailView, LinearLayout.LayoutParams(-1, -2))
         }
@@ -629,15 +635,54 @@ class EngineAnalysisActivity : Activity() {
 
 private fun renderProfessionalReport(raw: String) {
     factorTable.removeAllViews()
+    summaryTable.removeAllViews()
+    val summaryHeading = TextView(this).apply {
+        text = "RINGKASAN HASIL SCAN"
+        textSize = 11f
+        setTextColor(Color.rgb(45, 205, 220))
+        typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+        setPadding(dp(8), dp(8), dp(8), dp(8))
+    }
+    summaryTable.addView(summaryHeading)
     val heading = "HASIL ANALISIS • 10 FAKTOR"
     val detailHeading = "DETAIL NILAI MENTAH FAKTOR"
     val headingAt = raw.indexOf(heading)
     val detailAt = raw.indexOf(detailHeading, (headingAt + heading.length).coerceAtLeast(0))
     if (headingAt < 0 || detailAt <= headingAt) {
         resultView.text = raw
+        summaryTable.visibility = android.view.View.GONE
         factorTable.visibility = android.view.View.GONE
         resultDetailView.visibility = android.view.View.GONE
         return
+    }
+    val summaryLines = raw.substring(0, headingAt).lines()
+        .map { it.trim() }
+        .filter { it.isNotBlank() && !it.startsWith("HASIL ANALISIS") }
+    summaryLines.forEach { line ->
+        val splitAt = line.indexOf(':')
+        val label = if (splitAt > 0) line.substring(0, splitAt).trim() else "INFO"
+        val value = if (splitAt > 0) line.substring(splitAt + 1).trim() else line
+        val row = android.widget.TableRow(this@EngineAnalysisActivity).apply {
+            setBackgroundColor(0xff142438.toInt())
+            addView(TextView(this@EngineAnalysisActivity).apply {
+                text = label
+                textSize = 10f
+                setTextColor(Color.WHITE)
+                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(8), dp(7), dp(6), dp(7))
+            }, android.widget.TableRow.LayoutParams(0, -2, 1.0f))
+            addView(TextView(this@EngineAnalysisActivity).apply {
+                text = value
+                textSize = 10f
+                setTextColor(Color.rgb(210, 222, 235))
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(6), dp(7), dp(8), dp(7))
+            }, android.widget.TableRow.LayoutParams(0, -2, 1.7f))
+        }
+        summaryTable.addView(row, android.widget.TableLayout.LayoutParams(-1, -2).apply {
+            bottomMargin = dp(1)
+        })
     }
     val names = listOf(
         "Trend", "Price Action", "Support / Resistance", "Momentum", "Candlestick",
@@ -686,7 +731,8 @@ private fun renderProfessionalReport(raw: String) {
         }
         addRow(name, "%+.3f".format(Locale.US, value), direction, color)
     }
-    resultView.text = raw.substring(0, headingAt) + heading
+    resultView.text = heading
+    summaryTable.visibility = android.view.View.VISIBLE
     resultDetailView.text = raw.substring(detailAt)
     factorTable.visibility = android.view.View.VISIBLE
     resultDetailView.visibility = android.view.View.VISIBLE
