@@ -78,13 +78,15 @@ class Stage6EngineTest {
         assertTrue(r.waitReason.contains("ambang"))
     }
 
-    @Test fun configurableDifferenceUsesTenPointThresholdWithoutChangingDefault() {
+    @Test fun defaultDifferenceIsTenPointsAndCanBeConfigured() {
         val balancedBuy = List(6) { 0.1 }
         val defaultResult = Stage6Engine.evaluate(balancedBuy, true, 30)
         val tenPointResult = Stage6Engine.evaluate(balancedBuy, true, 30, minimumDifferencePoints = 10)
         val tenPointSell = Stage6Engine.evaluate(List(6) { -0.1 }, true, 30, minimumDifferencePoints = 10)
 
-        assertEquals("WAIT", defaultResult.signal)
+        assertEquals(10, Stage6Engine.DEFAULT_SCORE_DIFFERENCE_POINTS)
+        assertEquals(10.0, defaultResult.difference, 1e-12)
+        assertEquals("BUY", defaultResult.signal)
         assertEquals(10.0, tenPointResult.difference, 1e-12)
         assertEquals("BUY", tenPointResult.signal)
         assertEquals("SELL", tenPointSell.signal)
