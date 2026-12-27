@@ -45,6 +45,7 @@ class EngineAnalysisActivity : Activity() {
     private lateinit var factorTable: android.widget.TableLayout
     private lateinit var resultDetailView: TextView
     private lateinit var detailToggle: TextView
+    private lateinit var outcomeRow: LinearLayout
     private var rawDetailsExpanded = false
     private lateinit var scanButton: Button
     private var market = "--"
@@ -384,12 +385,37 @@ class EngineAnalysisActivity : Activity() {
         }
         scoreSettingRow.addView(scoreDifferenceInput, LinearLayout.LayoutParams(dp(64), dp(38)))
 
+        outcomeRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(6), dp(4), dp(6), dp(4))
+        }
+        listOf("WIN" to "MENANG", "LOSS" to "KALAH", "BATAL" to "BATAL").forEach { (label, outcome) ->
+            outcomeRow.addView(Button(this).apply {
+                text = label
+                textSize = 10f
+                isAllCaps = false
+                setTextColor(Color.WHITE)
+                setOnClickListener {
+                    val weights = AdaptiveFactorWeights.recordOutcome(prefs, outcome)
+                    outcomeRow.visibility = if (AdaptiveFactorWeights.hasPending(prefs)) android.view.View.VISIBLE else android.view.View.GONE
+                    val count = AdaptiveFactorWeights.sampleCount(prefs)
+                    android.widget.Toast.makeText(this@EngineAnalysisActivity,
+                        if (outcome == "BATAL") "Hasil dibatalkan; tidak melatih bobot." else "Hasil Engine tersimpan. Sampel pembelajaran: $count",
+                        android.widget.Toast.LENGTH_LONG).show()
+                    status.text = if (count < 20) "Bobot awal seimbang • butuh 20 hasil WIN/LOSS (saat ini $count)" else "Bobot adaptif diperbarui dari $count hasil Engine"
+                }
+            }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(4) })
+        }
+        outcomeRow.visibility = if (AdaptiveFactorWeights.hasPending(prefs)) android.view.View.VISIBLE else android.view.View.GONE
+
         val resultContent = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(capturePreview, LinearLayout.LayoutParams(-1, dp(130)))
             addView(resultView, LinearLayout.LayoutParams(-1, -2))
             addView(summaryTable, LinearLayout.LayoutParams(-1, -2))
             addView(scoreSettingRow, LinearLayout.LayoutParams(-1, dp(44)))
+            addView(outcomeRow, LinearLayout.LayoutParams(-1, dp(48)))
             addView(factorTable, LinearLayout.LayoutParams(-1, -2))
             addView(detailToggle, LinearLayout.LayoutParams(-1, -2))
             addView(resultDetailView, LinearLayout.LayoutParams(-1, -2))
@@ -643,10 +669,12 @@ class EngineAnalysisActivity : Activity() {
             }
             val minimumScoreDifference = prefs.getInt("minimum_score_difference_points",
                 Stage6Engine.DEFAULT_SCORE_DIFFERENCE_POINTS).coerceIn(1, 50)
-            var decision = Stage6Engine.evaluateSelected(strengths, selected, analysis.filterPassed,
+            var decision = AdaptiveFactorWeights.evaluate(displayedStrengths, analysis.filterPassed,
                 (60 - age).coerceIn(0, 59), minimumScoreDifference,
-                Stage6Engine.MIN_BUY_SECONDS)
+                Stage6Engine.MIN_BUY_SECONDS, prefs)
             if (market == "--" || payout == "--") decision = decision.copy(signal = "WAIT", waitReason = "Market/payout belum terbaca")
+            AdaptiveFactorWeights.savePending(prefs, decision.signal, displayedStrengths)
+            outcomeRow.visibility = if (AdaptiveFactorWeights.hasPending(prefs)) android.view.View.VISIBLE else android.view.View.GONE
             val completedVisualState = if (decision.signal == "BUY" || decision.signal == "SELL") "signal" else "neutral"
             if (scanAnimationProgress >= 1f || scanVisualState == "scan_waiting") {
                 scanVisualState = completedVisualState
@@ -664,6 +692,10 @@ class EngineAnalysisActivity : Activity() {
                 append("HASIL: ${decision.signal}\n")
                 append("Market: $market  |  Payout: $payout\n")
                 append("Score: ${"%.3f".format(Locale.US, decision.score)}  |  BUY ${"%.1f".format(Locale.US, decision.buy)}%  |  SELL ${"%.1f".format(Locale.US, decision.sell)}%\n")
+                val trainingSamples = AdaptiveFactorWeights.sampleCount(prefs)
+                append("Model 10 faktor • sampel Engine: $trainingSamples • ${if (trainingSamples < 20) "bobot awal seimbang" else "bobot adaptif aktif"}\n")
+                append("BOBOT AKTIF\n")
+                decision.factorWeights.forEach { (name, weight) -> append("$name: ${"%.1f".format(Locale.US, weight)}%\n") }
                 append("Candle Engine: ${engineDetection.candles.size} | Detektor Internal: ${internalDetection.candles.size} | dipakai: ${if (detection === internalDetection) "Internal fallback" else "Engine"}\n")
                 append("Valid untuk faktor: ${factorCandles.size}\n")
                 append("Capture: ${bitmap.width}x${bitmap.height} | piksel candle warna: $vividPixels (hijau $greenPixels / merah $redPixels)\n")
@@ -680,7 +712,7 @@ class EngineAnalysisActivity : Activity() {
                 optionalFactorReadings.forEach { (name, reading) ->
                     append("$name: ${reading.detail}\n")
                 }
-                append("\nCATATAN: 4 faktor indikator tambahan ditampilkan sebagai informasi. Keputusan sinyal Engine tetap memakai enam faktor inti.\n")
+                append("\nCATATAN: seluruh 10 faktor ikut voting. Bobot adaptif dilatih hanya dari hasil Engine yang dikonfirmasi WIN/LOSS; BATAL dan riwayat lama tanpa snapshot faktor tidak dipakai.\n")
                 append("SILANG-PERIKSA ARAH ENGINE vs INTERNAL\n$directionDiff\n")
                 append("\n${detection.validationLog()}")
             }
