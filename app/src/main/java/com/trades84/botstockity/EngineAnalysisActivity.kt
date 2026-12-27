@@ -528,6 +528,10 @@ class EngineAnalysisActivity : Activity() {
 
     private fun runIndependentScan() {
         if (busy) return
+        if (AdaptiveFactorWeights.hasPending(prefs)) {
+            android.widget.Toast.makeText(this, "Catat hasil WIN/LOSS/BATAL scan Engine terakhir terlebih dahulu.", android.widget.Toast.LENGTH_LONG).show()
+            return
+        }
         busy = true
         scanVisualState = "scanning"
         scanVisualSignal = "WAIT"
@@ -644,16 +648,13 @@ class EngineAnalysisActivity : Activity() {
                 "Candlestick" to candle.strength,
                 "Bollinger + EMA" to bollinger.strength
             )
-            // Empat faktor opsional yang sama dengan daftar 10 faktor Panel Internal.
-            // Hanya ditambahkan ke laporan; keputusan Engine tetap memakai enam faktor inti di atas.
+            // Empat indikator tambahan dihitung dari candle yang sama dan ikut voting Engine.
             val optionalFactorReadings = OptionalFactorAnalysis.evaluate(factorCandles)
             val displayedStrengths = linkedMapOf<String, Double>().apply {
                 putAll(strengths)
                 optionalFactorReadings.forEach { (name, reading) -> put(name, reading.strength) }
             }
-            // Bollinger(20) baru ikut voting setelah tersedia 20 candle valid.
-            val selected = listOf("Trend", "Price Action", "Support / Resistance", "Momentum", "Candlestick") +
-                if (factorCandles.size >= 20) listOf("Bollinger + EMA") else emptyList()
+            // Seluruh sepuluh faktor ikut voting; bila data indikator belum cukup, strength netral.
             val directionDiff = strengths.map { (name, value) ->
                 val internal = internalStrengths[name] ?: 0.0
                 "$name Engine=${if (value > 0) "BUY" else if (value < 0) "SELL" else "NETRAL"} / Internal=${if (internal > 0) "BUY" else if (internal < 0) "SELL" else "NETRAL"}" +
