@@ -42,6 +42,7 @@ class EngineAnalysisActivity : Activity() {
     private lateinit var resultView: TextView
     private lateinit var capturePreview: ImageView
     private lateinit var summaryTable: android.widget.TableLayout
+    private lateinit var scoreDifferenceInput: android.widget.EditText
     private lateinit var factorTable: android.widget.TableLayout
     private lateinit var resultDetailView: TextView
     private lateinit var detailToggle: TextView
@@ -315,6 +316,34 @@ class EngineAnalysisActivity : Activity() {
         summaryTable = android.widget.TableLayout(this).apply {
             isStretchAllColumns = true
             setPadding(dp(4), dp(4), dp(4), dp(4))
+        }
+        scoreDifferenceInput = android.widget.EditText(this).apply {
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setSingleLine(true)
+            textSize = 12f
+            setTextColor(Color.WHITE)
+            setHintTextColor(0xff9bb2c6.toInt())
+            hint = "1-50"
+            setPadding(dp(8), dp(5), dp(8), dp(5))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xff20364b.toInt())
+                cornerRadius = dp(6).toFloat()
+                setStroke(dp(1), Color.rgb(45, 205, 220))
+            }
+            setText(prefs.getInt("minimum_score_difference_points", 10).coerceIn(1, 50).toString())
+            setSelectAllOnFocus(true)
+            setOnFocusChangeListener { _, hasFocus ->
+                if (!hasFocus) {
+                    val entered = text.toString().toIntOrNull()
+                    val accepted = (entered ?: 10).coerceIn(1, 50)
+                    setText(accepted.toString())
+                    prefs.edit().putInt("minimum_score_difference_points", accepted).apply()
+                }
+            }
+            setOnEditorActionListener { _, _, _ ->
+                clearFocus()
+                true
+            }
         }
         factorTable = android.widget.TableLayout(this).apply {
             isStretchAllColumns = true
@@ -597,7 +626,7 @@ class EngineAnalysisActivity : Activity() {
                 append("Bollinger+EMA: mid=$bbMiddle; upper=$bbUpper; lower=$bbLower; %B=$bbPercentB; bandwidth=${bollinger.diagnostics["bandwidth"]}; EMA21=${bollinger.diagnostics["ema21"]}; candle=${bollinger.diagnostics["candleCount"]}; ${bollinger.label}; ${bollinger.detail}\n")
             }
             var decision = Stage6Engine.evaluateSelected(strengths, selected, analysis.filterPassed,
-                (60 - age).coerceIn(0, 59), Stage6Engine.DEFAULT_SCORE_DIFFERENCE_POINTS,
+                (60 - age).coerceIn(0, 59), prefs.getInt("minimum_score_difference_points", 10).coerceIn(1, 50),
                 Stage6Engine.MIN_BUY_SECONDS)
             if (market == "--" || payout == "--") decision = decision.copy(signal = "WAIT", waitReason = "Market/payout belum terbaca")
             val completedVisualState = if (decision.signal == "BUY" || decision.signal == "SELL") "signal" else "neutral"
@@ -699,6 +728,24 @@ private fun renderProfessionalReport(raw: String) {
             bottomMargin = dp(1)
         })
     }
+    val thresholdRow = android.widget.TableRow(this@EngineAnalysisActivity).apply {
+        setBackgroundColor(0xff1b3045.toInt())
+        addView(TextView(this@EngineAnalysisActivity).apply {
+            text = "BATAS SELISIH SKOR (POIN)"
+            textSize = 10f
+            setTextColor(Color.WHITE)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), dp(7), dp(6), dp(7))
+        }, android.widget.TableRow.LayoutParams(0, -2, 1.0f))
+        addView(scoreDifferenceInput, android.widget.TableRow.LayoutParams(0, -2, 0.55f).apply {
+            setMargins(dp(4), dp(4), dp(8), dp(4))
+        })
+    }
+    summaryTable.addView(thresholdRow, android.widget.TableLayout.LayoutParams(-1, -2).apply {
+        topMargin = dp(5)
+        bottomMargin = dp(2)
+    })
     val names = listOf(
         "Trend", "Price Action", "Support / Resistance", "Momentum", "Candlestick",
         "Bollinger + EMA", "RSI (14)", "MACD (12,26,9)", "Stochastic (14,3,3)", "ADX (14)"
