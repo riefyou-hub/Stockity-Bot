@@ -304,10 +304,17 @@ class EngineAnalysisActivity : Activity() {
         }
         resultPanel.addView(resultHeading)
         resultView = text("", 12, Color.WHITE).apply {
-            text = formatProfessionalReport(prefs.getString("last_result", "Belum ada hasil scan.") ?: "Belum ada hasil scan.")
             setLineSpacing(dp(3).toFloat(), 1.02f)
         }
         resultView.setPadding(dp(8), dp(8), dp(8), dp(8))
+        val factorTable = android.widget.TableLayout(this).apply {
+            isStretchAllColumns = true
+            setPadding(dp(4), dp(4), dp(4), dp(8))
+        }
+        val resultDetailView = text("", 11, Color.WHITE).apply {
+            setLineSpacing(dp(3).toFloat(), 1.02f)
+            setPadding(dp(8), dp(4), dp(8), dp(8))
+        }
         capturePreview = ImageView(this).apply {
             adjustViewBounds = true
             scaleType = ImageView.ScaleType.FIT_CENTER
@@ -317,7 +324,74 @@ class EngineAnalysisActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             addView(capturePreview, LinearLayout.LayoutParams(-1, dp(130)))
             addView(resultView, LinearLayout.LayoutParams(-1, -2))
+            addView(factorTable, LinearLayout.LayoutParams(-1, -2))
+            addView(resultDetailView, LinearLayout.LayoutParams(-1, -2))
         }
+        fun renderProfessionalReport(raw: String) {
+            factorTable.removeAllViews()
+            val heading = "HASIL ANALISIS • 10 FAKTOR"
+            val detailHeading = "DETAIL NILAI MENTAH FAKTOR"
+            val headingAt = raw.indexOf(heading)
+            val detailAt = raw.indexOf(detailHeading, (headingAt + heading.length).coerceAtLeast(0))
+            if (headingAt < 0 || detailAt <= headingAt) {
+                resultView.text = raw
+                factorTable.visibility = android.view.View.GONE
+                resultDetailView.visibility = android.view.View.GONE
+                return
+            }
+            val names = listOf(
+                "Trend", "Price Action", "Support / Resistance", "Momentum", "Candlestick",
+                "Bollinger + EMA", "RSI (14)", "MACD (12,26,9)", "Stochastic (14,3,3)", "ADX (14)"
+            )
+            val factorValues = raw.substring(headingAt + heading.length, detailAt)
+                .lines().mapNotNull { line ->
+                    val name = names.firstOrNull { line.trimStart().startsWith("$it:") } ?: return@mapNotNull null
+                    val value = line.substringAfter(":").trim().toDoubleOrNull() ?: return@mapNotNull null
+                    name to value
+                }.toMap()
+            val cyan = Color.rgb(45, 205, 220)
+            val green = Color.rgb(65, 220, 145)
+            val red = Color.rgb(255, 105, 105)
+            val muted = Color.rgb(155, 178, 198)
+            fun cell(value: String, color: Int, bold: Boolean = false): TextView =
+                text(value, 11, color, bold).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(7), dp(9), dp(7), dp(9))
+                }
+            fun addRow(label: String, value: String, direction: String, color: Int, header: Boolean = false) {
+                val row = android.widget.TableRow(this@EngineAnalysisActivity).apply {
+                    setBackgroundColor(if (header) 0xff1b3045.toInt() else 0xff142438.toInt())
+                    addView(cell(label, if (header) cyan else Color.WHITE, header), android.widget.TableRow.LayoutParams(0, -2, 1.55f))
+                    addView(cell(value, if (header) cyan else color, true), android.widget.TableRow.LayoutParams(0, -2, 0.75f))
+                    addView(cell(direction, if (header) cyan else color, true), android.widget.TableRow.LayoutParams(0, -2, 1.0f))
+                }
+                row.showDividers = LinearLayout.SHOW_DIVIDER_MIDDLE
+                row.dividerDrawable = android.graphics.drawable.ColorDrawable(0xff38536a.toInt())
+                factorTable.addView(row, android.widget.TableLayout.LayoutParams(-1, -2).apply {
+                    bottomMargin = dp(1)
+                })
+            }
+            addRow("FAKTOR", "NILAI", "ARAH", cyan, true)
+            names.forEach { name ->
+                val value = factorValues[name] ?: return@forEach
+                val direction = when {
+                    kotlin.math.abs(value) < 0.0005 -> "NETRAL"
+                    value > 0 -> "BULLISH"
+                    else -> "BEARISH"
+                }
+                val color = when (direction) {
+                    "BULLISH" -> green
+                    "BEARISH" -> red
+                    else -> muted
+                }
+                addRow(name, "%+.3f".format(Locale.US, value), direction, color)
+            }
+            resultView.text = raw.substring(0, headingAt) + heading
+            resultDetailView.text = raw.substring(detailAt)
+            factorTable.visibility = android.view.View.VISIBLE
+            resultDetailView.visibility = android.view.View.VISIBLE
+        }
+        renderProfessionalReport(prefs.getString("last_result", "Belum ada hasil scan.") ?: "Belum ada hasil scan.")
         val resultScroll = ScrollView(this).apply {
             isFillViewport = false
             addView(resultContent)
@@ -605,7 +679,7 @@ class EngineAnalysisActivity : Activity() {
                 append("\n${detection.validationLog()}")
             }
             prefs.edit().putString("last_result", report).putLong("last_scan_at", System.currentTimeMillis()).apply()
-            resultView.text = formatProfessionalReport(report)
+            renderProfessionalReport(report)
             finishScan("Scan selesai.")
         } catch (error: Exception) {
             finishScan("GAGAL ANALISIS: ${error.message ?: error.javaClass.simpleName}")
@@ -679,72 +753,6 @@ class EngineAnalysisActivity : Activity() {
         }
     }
 
-
-    /**
-     * Presentasi hasil saja: tidak menyentuh nilai faktor, bobot, atau keputusan Engine.
-     * Bagian posisi hanya diberi penekanan bila sinyal BUY/SELL benar-benar dikeluarkan.
-     */
-    /**
-     * Tabel 10 faktor hanya mengubah penyajian; semua nilai tetap berasal dari report Engine.
-     */
-    private fun formatProfessionalReport(raw: String): CharSequence {
-        val cyan = Color.rgb(45, 205, 220)
-        val green = Color.rgb(65, 220, 145)
-        val red = Color.rgb(255, 105, 105)
-        val muted = Color.rgb(155, 178, 198)
-        val factorNames = listOf(
-            "Trend", "Price Action", "Support / Resistance", "Momentum", "Candlestick",
-            "Bollinger + EMA", "RSI (14)", "MACD (12,26,9)", "Stochastic (14,3,3)", "ADX (14)"
-        )
-        val lines = raw.lines().toMutableList()
-        val headingIndex = lines.indexOfFirst { it.trim() == "HASIL ANALISIS • 10 FAKTOR" }
-        val detailIndex = lines.indexOfFirst { it.trim() == "DETAIL NILAI MENTAH FAKTOR" }
-        if (headingIndex >= 0 && detailIndex > headingIndex) {
-            val values = lines.subList(headingIndex + 1, detailIndex).mapNotNull { line ->
-                val name = factorNames.firstOrNull { line.startsWith("$it:") } ?: return@mapNotNull null
-                val value = line.substringAfter(":").trim().toDoubleOrNull() ?: return@mapNotNull null
-                name to value
-            }.toMap()
-            val table = mutableListOf(
-                "FAKTOR                     NILAI    ARAH",
-                "──────────────────────────────────────────"
-            )
-            factorNames.forEach { name ->
-                val value = values[name] ?: return@forEach
-                val direction = when {
-                    kotlin.math.abs(value) < 0.0005 -> "NETRAL"
-                    value > 0 -> "BULLISH"
-                    else -> "BEARISH"
-                }
-                table += name.padEnd(25).take(25) +
-                    ("%+.3f".format(Locale.US, value)).padStart(7) + "  " + direction
-            }
-            lines.subList(headingIndex + 1, detailIndex).clear()
-            lines.addAll(headingIndex + 1, table)
-        }
-        val output = lines.joinToString("\n")
-        val styled = android.text.SpannableStringBuilder(output)
-        var offset = 0
-        output.lines().forEach { line ->
-            val end = offset + line.length
-            if (line.contains("HASIL ANALISIS • 10 FAKTOR") ||
-                line.contains("DETAIL NILAI MENTAH FAKTOR") ||
-                line.contains("SILANG-PERIKSA ARAH ENGINE vs INTERNAL")) {
-                styled.setSpan(ForegroundColorSpan(cyan), offset, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                styled.setSpan(StyleSpan(Typeface.BOLD), offset, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            } else if (factorNames.any { line.startsWith(it.padEnd(25).take(25)) }) {
-                val value = line.substring(25).trim().split(Regex("\\s+")).firstOrNull()?.toDoubleOrNull()
-                val color = when {
-                    value == null || kotlin.math.abs(value) < 0.0005 -> muted
-                    value > 0 -> green
-                    else -> red
-                }
-                styled.setSpan(ForegroundColorSpan(color), offset, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            }
-            offset = end + 1
-        }
-        return styled
-    }
 
     private fun text(value: String, size: Int, color: Int, bold: Boolean = false) = TextView(this).apply {
         text = value; textSize = size.toFloat(); setTextColor(color)
