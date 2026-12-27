@@ -830,6 +830,14 @@ private fun renderProfessionalReport(raw: String) {
             val value = line.substringAfter(":").trim().toDoubleOrNull() ?: return@mapNotNull null
             name to value
         }.toMap()
+    // Bobot berasal langsung dari bobot adaptif yang sama dengan keputusan Engine.
+    val factorWeights = raw.substring(0, headingAt).lines().mapNotNull { line ->
+        val trimmed = line.trim()
+        val name = names.firstOrNull { trimmed.startsWith("$it:") } ?: return@mapNotNull null
+        val weight = trimmed.substringAfter(":").trim().removeSuffix("%").toDoubleOrNull()
+            ?: return@mapNotNull null
+        name to weight
+    }.toMap()
     val cyan = Color.rgb(45, 205, 220)
     val green = Color.rgb(65, 220, 145)
     val red = Color.rgb(255, 105, 105)
@@ -839,12 +847,13 @@ private fun renderProfessionalReport(raw: String) {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(7), dp(9), dp(7), dp(9))
         }
-    fun addRow(label: String, value: String, direction: String, color: Int, header: Boolean = false) {
+    fun addRow(label: String, weight: String, value: String, direction: String, color: Int, header: Boolean = false) {
         val row = android.widget.TableRow(this@EngineAnalysisActivity).apply {
             setBackgroundColor(if (header) 0xff1b3045.toInt() else 0xff142438.toInt())
-            addView(cell(label, if (header) cyan else Color.WHITE, header), android.widget.TableRow.LayoutParams(0, -2, 1.55f))
-            addView(cell(value, if (header) cyan else color, true), android.widget.TableRow.LayoutParams(0, -2, 0.75f))
-            addView(cell(direction, if (header) cyan else color, true), android.widget.TableRow.LayoutParams(0, -2, 1.0f))
+            addView(cell(label, if (header) cyan else Color.WHITE, header), android.widget.TableRow.LayoutParams(0, -2, 1.45f))
+            addView(cell(weight, if (header) cyan else Color.rgb(115, 205, 220), true), android.widget.TableRow.LayoutParams(0, -2, 0.62f))
+            addView(cell(value, if (header) cyan else color, true), android.widget.TableRow.LayoutParams(0, -2, 0.68f))
+            addView(cell(direction, if (header) cyan else color, true), android.widget.TableRow.LayoutParams(0, -2, 0.95f))
         }
         row.showDividers = LinearLayout.SHOW_DIVIDER_MIDDLE
         row.dividerDrawable = android.graphics.drawable.ColorDrawable(0xff38536a.toInt())
@@ -852,7 +861,7 @@ private fun renderProfessionalReport(raw: String) {
             bottomMargin = dp(1)
         })
     }
-    addRow("FAKTOR", "NILAI", "ARAH", cyan, true)
+    addRow("FAKTOR", "BOBOT", "NILAI", "ARAH", cyan, true)
     names.forEach { name ->
         val value = factorValues[name] ?: return@forEach
         val direction = when {
@@ -865,7 +874,8 @@ private fun renderProfessionalReport(raw: String) {
             "BEARISH" -> red
             else -> muted
         }
-        addRow(name, "%+.3f".format(Locale.US, value), direction, color)
+        val weight = factorWeights[name]?.let { "%.1f%%".format(Locale.US, it) } ?: "--"
+        addRow(name, weight, "%+.3f".format(Locale.US, value), direction, color)
     }
     resultView.text = heading
     summaryTable.visibility = android.view.View.VISIBLE
