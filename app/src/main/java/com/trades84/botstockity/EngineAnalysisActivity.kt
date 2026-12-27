@@ -41,6 +41,8 @@ class EngineAnalysisActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var resultView: TextView
     private lateinit var capturePreview: ImageView
+    private lateinit var factorTable: android.widget.TableLayout
+    private lateinit var resultDetailView: TextView
     private lateinit var scanButton: Button
     private var market = "--"
     private var payout = "--"
@@ -307,11 +309,11 @@ class EngineAnalysisActivity : Activity() {
             setLineSpacing(dp(3).toFloat(), 1.02f)
         }
         resultView.setPadding(dp(8), dp(8), dp(8), dp(8))
-        val factorTable = android.widget.TableLayout(this).apply {
+        factorTable = android.widget.TableLayout(this).apply {
             isStretchAllColumns = true
             setPadding(dp(4), dp(4), dp(4), dp(8))
         }
-        val resultDetailView = text("", 11, Color.WHITE).apply {
+        resultDetailView = text("", 11, Color.WHITE).apply {
             setLineSpacing(dp(3).toFloat(), 1.02f)
             setPadding(dp(8), dp(4), dp(8), dp(8))
         }
@@ -327,70 +329,7 @@ class EngineAnalysisActivity : Activity() {
             addView(factorTable, LinearLayout.LayoutParams(-1, -2))
             addView(resultDetailView, LinearLayout.LayoutParams(-1, -2))
         }
-        fun renderProfessionalReport(raw: String) {
-            factorTable.removeAllViews()
-            val heading = "HASIL ANALISIS • 10 FAKTOR"
-            val detailHeading = "DETAIL NILAI MENTAH FAKTOR"
-            val headingAt = raw.indexOf(heading)
-            val detailAt = raw.indexOf(detailHeading, (headingAt + heading.length).coerceAtLeast(0))
-            if (headingAt < 0 || detailAt <= headingAt) {
-                resultView.text = raw
-                factorTable.visibility = android.view.View.GONE
-                resultDetailView.visibility = android.view.View.GONE
-                return
-            }
-            val names = listOf(
-                "Trend", "Price Action", "Support / Resistance", "Momentum", "Candlestick",
-                "Bollinger + EMA", "RSI (14)", "MACD (12,26,9)", "Stochastic (14,3,3)", "ADX (14)"
-            )
-            val factorValues = raw.substring(headingAt + heading.length, detailAt)
-                .lines().mapNotNull { line ->
-                    val name = names.firstOrNull { line.trimStart().startsWith("$it:") } ?: return@mapNotNull null
-                    val value = line.substringAfter(":").trim().toDoubleOrNull() ?: return@mapNotNull null
-                    name to value
-                }.toMap()
-            val cyan = Color.rgb(45, 205, 220)
-            val green = Color.rgb(65, 220, 145)
-            val red = Color.rgb(255, 105, 105)
-            val muted = Color.rgb(155, 178, 198)
-            fun cell(value: String, color: Int, bold: Boolean = false): TextView =
-                text(value, 11, color, bold).apply {
-                    gravity = Gravity.CENTER_VERTICAL
-                    setPadding(dp(7), dp(9), dp(7), dp(9))
-                }
-            fun addRow(label: String, value: String, direction: String, color: Int, header: Boolean = false) {
-                val row = android.widget.TableRow(this@EngineAnalysisActivity).apply {
-                    setBackgroundColor(if (header) 0xff1b3045.toInt() else 0xff142438.toInt())
-                    addView(cell(label, if (header) cyan else Color.WHITE, header), android.widget.TableRow.LayoutParams(0, -2, 1.55f))
-                    addView(cell(value, if (header) cyan else color, true), android.widget.TableRow.LayoutParams(0, -2, 0.75f))
-                    addView(cell(direction, if (header) cyan else color, true), android.widget.TableRow.LayoutParams(0, -2, 1.0f))
-                }
-                row.showDividers = LinearLayout.SHOW_DIVIDER_MIDDLE
-                row.dividerDrawable = android.graphics.drawable.ColorDrawable(0xff38536a.toInt())
-                factorTable.addView(row, android.widget.TableLayout.LayoutParams(-1, -2).apply {
-                    bottomMargin = dp(1)
-                })
-            }
-            addRow("FAKTOR", "NILAI", "ARAH", cyan, true)
-            names.forEach { name ->
-                val value = factorValues[name] ?: return@forEach
-                val direction = when {
-                    kotlin.math.abs(value) < 0.0005 -> "NETRAL"
-                    value > 0 -> "BULLISH"
-                    else -> "BEARISH"
-                }
-                val color = when (direction) {
-                    "BULLISH" -> green
-                    "BEARISH" -> red
-                    else -> muted
-                }
-                addRow(name, "%+.3f".format(Locale.US, value), direction, color)
-            }
-            resultView.text = raw.substring(0, headingAt) + heading
-            resultDetailView.text = raw.substring(detailAt)
-            factorTable.visibility = android.view.View.VISIBLE
-            resultDetailView.visibility = android.view.View.VISIBLE
-        }
+
         renderProfessionalReport(prefs.getString("last_result", "Belum ada hasil scan.") ?: "Belum ada hasil scan.")
         val resultScroll = ScrollView(this).apply {
             isFillViewport = false
@@ -687,6 +626,71 @@ class EngineAnalysisActivity : Activity() {
             if (!bitmap.isRecycled) bitmap.recycle()
         }
     }
+
+private fun renderProfessionalReport(raw: String) {
+    factorTable.removeAllViews()
+    val heading = "HASIL ANALISIS • 10 FAKTOR"
+    val detailHeading = "DETAIL NILAI MENTAH FAKTOR"
+    val headingAt = raw.indexOf(heading)
+    val detailAt = raw.indexOf(detailHeading, (headingAt + heading.length).coerceAtLeast(0))
+    if (headingAt < 0 || detailAt <= headingAt) {
+        resultView.text = raw
+        factorTable.visibility = android.view.View.GONE
+        resultDetailView.visibility = android.view.View.GONE
+        return
+    }
+    val names = listOf(
+        "Trend", "Price Action", "Support / Resistance", "Momentum", "Candlestick",
+        "Bollinger + EMA", "RSI (14)", "MACD (12,26,9)", "Stochastic (14,3,3)", "ADX (14)"
+    )
+    val factorValues = raw.substring(headingAt + heading.length, detailAt)
+        .lines().mapNotNull { line ->
+            val name = names.firstOrNull { line.trimStart().startsWith("$it:") } ?: return@mapNotNull null
+            val value = line.substringAfter(":").trim().toDoubleOrNull() ?: return@mapNotNull null
+            name to value
+        }.toMap()
+    val cyan = Color.rgb(45, 205, 220)
+    val green = Color.rgb(65, 220, 145)
+    val red = Color.rgb(255, 105, 105)
+    val muted = Color.rgb(155, 178, 198)
+    fun cell(value: String, color: Int, bold: Boolean = false): TextView =
+        text(value, 11, color, bold).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(7), dp(9), dp(7), dp(9))
+        }
+    fun addRow(label: String, value: String, direction: String, color: Int, header: Boolean = false) {
+        val row = android.widget.TableRow(this@EngineAnalysisActivity).apply {
+            setBackgroundColor(if (header) 0xff1b3045.toInt() else 0xff142438.toInt())
+            addView(cell(label, if (header) cyan else Color.WHITE, header), android.widget.TableRow.LayoutParams(0, -2, 1.55f))
+            addView(cell(value, if (header) cyan else color, true), android.widget.TableRow.LayoutParams(0, -2, 0.75f))
+            addView(cell(direction, if (header) cyan else color, true), android.widget.TableRow.LayoutParams(0, -2, 1.0f))
+        }
+        row.showDividers = LinearLayout.SHOW_DIVIDER_MIDDLE
+        row.dividerDrawable = android.graphics.drawable.ColorDrawable(0xff38536a.toInt())
+        factorTable.addView(row, android.widget.TableLayout.LayoutParams(-1, -2).apply {
+            bottomMargin = dp(1)
+        })
+    }
+    addRow("FAKTOR", "NILAI", "ARAH", cyan, true)
+    names.forEach { name ->
+        val value = factorValues[name] ?: return@forEach
+        val direction = when {
+            kotlin.math.abs(value) < 0.0005 -> "NETRAL"
+            value > 0 -> "BULLISH"
+            else -> "BEARISH"
+        }
+        val color = when (direction) {
+            "BULLISH" -> green
+            "BEARISH" -> red
+            else -> muted
+        }
+        addRow(name, "%+.3f".format(Locale.US, value), direction, color)
+    }
+    resultView.text = raw.substring(0, headingAt) + heading
+    resultDetailView.text = raw.substring(detailAt)
+    factorTable.visibility = android.view.View.VISIBLE
+    resultDetailView.visibility = android.view.View.VISIBLE
+}
 
     private fun countMiddleBandPixels(bitmap: Bitmap): Int {
         val hsv = FloatArray(3)
