@@ -684,50 +684,64 @@ class EngineAnalysisActivity : Activity() {
      * Presentasi hasil saja: tidak menyentuh nilai faktor, bobot, atau keputusan Engine.
      * Bagian posisi hanya diberi penekanan bila sinyal BUY/SELL benar-benar dikeluarkan.
      */
+    /**
+     * Tabel 10 faktor hanya mengubah penyajian; semua nilai tetap berasal dari report Engine.
+     */
     private fun formatProfessionalReport(raw: String): CharSequence {
-        val styled = SpannableString(raw)
         val cyan = Color.rgb(45, 205, 220)
         val green = Color.rgb(65, 220, 145)
         val red = Color.rgb(255, 105, 105)
         val muted = Color.rgb(155, 178, 198)
-        val headings = listOf(
-            "HASIL ANALISIS • 10 FAKTOR",
-            "DETAIL NILAI MENTAH FAKTOR",
-            "SILANG-PERIKSA ARAH ENGINE vs INTERNAL",
-            "STATUS TRANSAKSI",
-            "VALIDASI CANDLE"
+        val factorNames = listOf(
+            "Trend", "Price Action", "Support / Resistance", "Momentum", "Candlestick",
+            "Bollinger + EMA", "RSI (14)", "MACD (12,26,9)", "Stochastic (14,3,3)", "ADX (14)"
         )
-        raw.lines().forEach { line ->
-            val start = raw.indexOf(line)
-            if (start >= 0) {
-                val end = (start + line.length).coerceAtMost(styled.length)
-                when {
-                    headings.any { line.contains(it, ignoreCase = true) } -> {
-                        styled.setSpan(ForegroundColorSpan(cyan), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                        styled.setSpan(StyleSpan(Typeface.BOLD), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                    }
-                    line.startsWith("POSISI DIKELUARKAN: BUY") -> {
-                        styled.setSpan(ForegroundColorSpan(green), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                        styled.setSpan(StyleSpan(Typeface.BOLD), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                    }
-                    line.startsWith("POSISI DIKELUARKAN: SELL") -> {
-                        styled.setSpan(ForegroundColorSpan(red), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                        styled.setSpan(StyleSpan(Typeface.BOLD), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                    }
-                    line.startsWith("STATUS: MENUNGGU SINYAL") -> {
-                        styled.setSpan(ForegroundColorSpan(muted), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                        styled.setSpan(StyleSpan(Typeface.BOLD), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                    }
-                    Regex("^(Trend|Price Action|Support / Resistance|Momentum|Candlestick|Bollinger \\+ EMA|RSI \\(14\\)|MACD \\(12,26,9\\)|Stochastic \\(14,3,3\\)|ADX \\(14\\)):").containsMatchIn(line) -> {
-                        val value = line.substringAfter(":").trim().toDoubleOrNull()
-                        styled.setSpan(ForegroundColorSpan(when {
-                            value == null || kotlin.math.abs(value) < 0.0005 -> muted
-                            value > 0 -> green
-                            else -> red
-                        }), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                    }
+        val lines = raw.lines().toMutableList()
+        val headingIndex = lines.indexOfFirst { it.trim() == "HASIL ANALISIS • 10 FAKTOR" }
+        val detailIndex = lines.indexOfFirst { it.trim() == "DETAIL NILAI MENTAH FAKTOR" }
+        if (headingIndex >= 0 && detailIndex > headingIndex) {
+            val values = lines.subList(headingIndex + 1, detailIndex).mapNotNull { line ->
+                val name = factorNames.firstOrNull { line.startsWith("$it:") } ?: return@mapNotNull null
+                val value = line.substringAfter(":").trim().toDoubleOrNull() ?: return@mapNotNull null
+                name to value
+            }.toMap()
+            val table = mutableListOf(
+                "FAKTOR                     NILAI    ARAH",
+                "──────────────────────────────────────────"
+            )
+            factorNames.forEach { name ->
+                val value = values[name] ?: return@forEach
+                val direction = when {
+                    kotlin.math.abs(value) < 0.0005 -> "NETRAL"
+                    value > 0 -> "BULLISH"
+                    else -> "BEARISH"
                 }
+                table += name.padEnd(25).take(25) +
+                    ("%+.3f".format(Locale.US, value)).padStart(7) + "  " + direction
             }
+            lines.subList(headingIndex + 1, detailIndex).clear()
+            lines.addAll(headingIndex + 1, table)
+        }
+        val output = lines.joinToString("\n")
+        val styled = android.text.SpannableStringBuilder(output)
+        var offset = 0
+        output.lines().forEach { line ->
+            val end = offset + line.length
+            if (line.contains("HASIL ANALISIS • 10 FAKTOR") ||
+                line.contains("DETAIL NILAI MENTAH FAKTOR") ||
+                line.contains("SILANG-PERIKSA ARAH ENGINE vs INTERNAL")) {
+                styled.setSpan(ForegroundColorSpan(cyan), offset, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                styled.setSpan(StyleSpan(Typeface.BOLD), offset, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            } else if (factorNames.any { line.startsWith(it.padEnd(25).take(25)) }) {
+                val value = line.substring(25).trim().split(Regex("\\s+")).firstOrNull()?.toDoubleOrNull()
+                val color = when {
+                    value == null || kotlin.math.abs(value) < 0.0005 -> muted
+                    value > 0 -> green
+                    else -> red
+                }
+                styled.setSpan(ForegroundColorSpan(color), offset, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            offset = end + 1
         }
         return styled
     }
