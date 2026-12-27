@@ -397,6 +397,24 @@ class EngineAnalysisActivity : Activity() {
         }
         sidewaysFilterRow.addView(sidewaysFilterSwitch, LinearLayout.LayoutParams(-2, dp(44)))
 
+        // Penyimpanan screenshot Engine dapat dikendalikan pengguna dan tersimpan antar-sesi.
+        val screenshotSaveRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(2), dp(14), dp(2))
+        }
+        val screenshotSaveLabel = text("SIMPAN SCREENSHOT HASIL SCAN", 11, Color.rgb(190, 210, 225), true)
+        screenshotSaveRow.addView(screenshotSaveLabel, LinearLayout.LayoutParams(0, dp(44), 1f))
+        val screenshotSaveSwitch = android.widget.Switch(this).apply {
+            isChecked = prefs.getBoolean("engine_save_screenshots_enabled", false)
+            contentDescription = "Simpan screenshot hasil scan Engine ke Download/BotStockity"
+            setOnCheckedChangeListener { _, enabled ->
+                prefs.edit().putBoolean("engine_save_screenshots_enabled", enabled).apply()
+                status.text = if (enabled) "Penyimpanan screenshot AKTIF • Download/BotStockity" else "Penyimpanan screenshot NONAKTIF • file lama tetap tersimpan"
+            }
+        }
+        screenshotSaveRow.addView(screenshotSaveSwitch, LinearLayout.LayoutParams(-2, dp(44)))
+
         outcomeRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -433,6 +451,7 @@ class EngineAnalysisActivity : Activity() {
             addView(summaryTable, LinearLayout.LayoutParams(-1, -2))
             addView(scoreSettingRow, LinearLayout.LayoutParams(-1, dp(44)))
             addView(sidewaysFilterRow, LinearLayout.LayoutParams(-1, dp(48)))
+            addView(screenshotSaveRow, LinearLayout.LayoutParams(-1, dp(48)))
             addView(outcomeRow, LinearLayout.LayoutParams(-1, dp(48)))
             addView(factorTable, LinearLayout.LayoutParams(-1, -2))
             addView(detailToggle, LinearLayout.LayoutParams(-1, -2))
@@ -876,7 +895,11 @@ private fun renderProfessionalReport(raw: String) {
         frame.diagnosticSnapshot.ifBlank { "WebView attached=${frame.webViewAttached}, visible=${frame.webViewVisible}, ukuran=${frame.webViewWidth}x${frame.webViewHeight}" }
 
     private fun saveCapture(bitmap: Bitmap): Uri? {
-        if (Build.VERSION.SDK_INT < 29) return null
+        if (!prefs.getBoolean("engine_save_screenshots_enabled", false)) return null
+        if (Build.VERSION.SDK_INT < 29) {
+            handler.post { status.text = "Penyimpanan screenshot memerlukan Android 10 atau lebih baru" }
+            return null
+        }
         return try {
             val name = "engine_capture_${System.currentTimeMillis()}.png"
             val values = ContentValues().apply {
