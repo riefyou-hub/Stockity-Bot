@@ -385,6 +385,24 @@ class EngineAnalysisActivity : Activity() {
         }
         scoreSettingRow.addView(scoreDifferenceInput, LinearLayout.LayoutParams(dp(64), dp(38)))
 
+        // Filter sideways dapat diaktifkan/nonaktifkan tanpa mematikan filter volatilitas atau timer.
+        val sidewaysFilterRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(2), dp(14), dp(2))
+        }
+        val sidewaysFilterLabel = text("FILTER STRUKTUR PASAR SIDEWAYS", 11, Color.rgb(190, 210, 225), true)
+        sidewaysFilterRow.addView(sidewaysFilterLabel, LinearLayout.LayoutParams(0, dp(44), 1f))
+        val sidewaysFilterSwitch = android.widget.Switch(this).apply {
+            isChecked = prefs.getBoolean("engine_sideways_filter_enabled", true)
+            contentDescription = "Aktifkan filter struktur pasar sideways"
+            setOnCheckedChangeListener { _, enabled ->
+                prefs.edit().putBoolean("engine_sideways_filter_enabled", enabled).apply()
+                status.text = if (enabled) "Filter sideways AKTIF" else "Filter sideways NONAKTIF; filter volatilitas dan timer tetap berlaku"
+            }
+        }
+        sidewaysFilterRow.addView(sidewaysFilterSwitch, LinearLayout.LayoutParams(-2, dp(44)))
+
         outcomeRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -415,6 +433,7 @@ class EngineAnalysisActivity : Activity() {
             addView(resultView, LinearLayout.LayoutParams(-1, -2))
             addView(summaryTable, LinearLayout.LayoutParams(-1, -2))
             addView(scoreSettingRow, LinearLayout.LayoutParams(-1, dp(44)))
+            addView(sidewaysFilterRow, LinearLayout.LayoutParams(-1, dp(48)))
             addView(outcomeRow, LinearLayout.LayoutParams(-1, dp(48)))
             addView(factorTable, LinearLayout.LayoutParams(-1, -2))
             addView(detailToggle, LinearLayout.LayoutParams(-1, -2))
@@ -612,7 +631,8 @@ class EngineAnalysisActivity : Activity() {
             val analysis = EngineMarketAnalysis.evaluate(
                 factorCandles, timer != null, timer ?: "",
                 EngineMarketAnalysis.Config(temporaryMinAgeSeconds = 45, candlePeriodSeconds = 60,
-                    phoneCandleAgeSeconds = age, minimumCandles = 16)
+                    phoneCandleAgeSeconds = age, minimumCandles = 16,
+                    sidewaysFilterEnabled = prefs.getBoolean("engine_sideways_filter_enabled", true))
             )
             val stage5b = Stage5BAnalysis.evaluate(factorCandles, analysis.atr,
                 analysis.temporaryDecision.contains("ikut"))
