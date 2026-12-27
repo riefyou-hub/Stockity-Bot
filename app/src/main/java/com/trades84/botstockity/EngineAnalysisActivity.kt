@@ -372,13 +372,14 @@ class EngineAnalysisActivity : Activity() {
         }
         val resultContent = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            addView(capturePreview, LinearLayout.LayoutParams(-1, dp(130)))
-            addView(resultView, LinearLayout.LayoutParams(-1, -2))
-            // Tampilkan 10 faktor lebih dahulu agar langsung terlihat saat panel dibuka.
+            // Tabel 10 faktor ditempatkan paling atas agar tidak terdorong keluar
+            // dari area yang terlihat oleh pratinjau capture atau ringkasan.
             addView(factorTable, LinearLayout.LayoutParams(-1, -2))
+            addView(resultView, LinearLayout.LayoutParams(-1, -2))
             addView(summaryTable, LinearLayout.LayoutParams(-1, -2))
             addView(detailToggle, LinearLayout.LayoutParams(-1, -2))
             addView(resultDetailView, LinearLayout.LayoutParams(-1, -2))
+            addView(capturePreview, LinearLayout.LayoutParams(-1, dp(130)))
         }
 
         renderProfessionalReport(prefs.getString("last_result", "Belum ada hasil scan.") ?: "Belum ada hasil scan.")
