@@ -713,16 +713,13 @@ class EngineAnalysisActivity : Activity() {
                 }
                 android.view.MotionEvent.ACTION_UP -> {
                     if (!titleDragging) {
-                        val expanded = scanButton.visibility != android.view.View.VISIBLE
-                        scanButton.visibility = if (expanded) android.view.View.VISIBLE else android.view.View.GONE
-                        engineCard.layoutParams = engineCard.layoutParams.apply {
-                            height = if (expanded) dp(120) else dp(36)
-                        }
-                        engineTitle.text = if (expanded) "▣  ENGINE  ▾" else "▣  ENGINE  ▴"
-                        resultPanelView?.visibility = if (expanded) android.view.View.VISIBLE else android.view.View.GONE
-                        scanGuideView?.visibility = if (expanded) android.view.View.VISIBLE else android.view.View.GONE
-                        resultPanelExpanded = false
-                        if (expanded) {
+                        // ENGINE hanya menampilkan/menyembunyikan panel hasil.
+                        // Bingkai scan animasi, kartu floating, dan tombol SCAN tetap terlihat.
+                        val showResultPanel = resultPanelView?.visibility != android.view.View.VISIBLE
+                        engineTitle.text = if (showResultPanel) "▣  ENGINE  ▾" else "▣  ENGINE  ▴"
+                        resultPanelView?.visibility = if (showResultPanel) android.view.View.VISIBLE else android.view.View.GONE
+                        if (showResultPanel) {
+                            resultPanelExpanded = false
                             resultPanelView?.layoutParams = resultPanelView?.layoutParams?.apply { height = dp(42) }
                             resultScroll.visibility = android.view.View.GONE
                             resultHeading.visibility = android.view.View.GONE
