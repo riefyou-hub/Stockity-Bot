@@ -71,7 +71,6 @@ class EngineAnalysisActivity : Activity() {
     private var chartStageView: android.view.View? = null
     private var resultPanelView: android.view.View? = null
     private var panelVisibilityButton: android.widget.TextView? = null
-    private var marketChipView: android.widget.TextView? = null
     private var scanVisualState = "idle"
     private var scanVisualSignal = "WAIT"
     private var scanAnimationPhase = 0f
@@ -114,7 +113,6 @@ class EngineAnalysisActivity : Activity() {
                 InternalMarketActions.ACTION_MARKET -> {
                     market = intent.getStringExtra("market") ?: market
                     payout = intent.getStringExtra("payout") ?: payout
-                    marketChipView?.text = "‹  ◉  $market $payout%"
                     readerStatus = "Market terbaca melalui " + (intent.getStringExtra("reader_source") ?: "reader")
                     status.text = readerStatus
                 }
@@ -647,10 +645,13 @@ class EngineAnalysisActivity : Activity() {
             }
             elevation = dp(9).toFloat()
         }
-        engineCard.addView(text("▣  ENGINE", 12, Color.WHITE, true).apply {
+        val engineTitle = text("▣  ENGINE  ▾", 12, Color.WHITE, true).apply {
             gravity = Gravity.CENTER
             setPadding(0, dp(1), 0, dp(7))
-        }, LinearLayout.LayoutParams(-1, dp(28)))
+            isClickable = true
+            isFocusable = true
+        }
+        engineCard.addView(engineTitle, LinearLayout.LayoutParams(-1, dp(28)))
         engineCard.addView(scanButton, LinearLayout.LayoutParams(dp(88), dp(88)).apply {
             gravity = Gravity.CENTER
         })
@@ -658,68 +659,24 @@ class EngineAnalysisActivity : Activity() {
             dp(112), dp(146), Gravity.END or Gravity.CENTER_VERTICAL
         ).apply { marginEnd = dp(12) })
 
-        // Chip market bergaya kaca; sentuhan tetap diteruskan ke selector asli WebView.
-        val marketChip = text("‹  ◉  $market $payout%", 12, Color.WHITE, true).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(8), dp(12), dp(8))
-            background = GradientDrawable().apply {
-                setColor(0xd90a3440.toInt())
-                cornerRadius = dp(22).toFloat()
-                setStroke(dp(1), Color.rgb(0, 205, 205))
+        // Hanya judul ENGINE di atas tombol scan yang menjadi sakelar tampil/sembunyi.
+        engineTitle.setOnClickListener {
+            val expanded = scanButton.visibility != android.view.View.VISIBLE
+            scanButton.visibility = if (expanded) android.view.View.VISIBLE else android.view.View.GONE
+            engineCard.layoutParams = engineCard.layoutParams.apply {
+                height = if (expanded) dp(146) else dp(42)
             }
-            elevation = dp(4).toFloat()
-        }
-        chartStage.addView(marketChip, android.widget.FrameLayout.LayoutParams(
-            dp(190), dp(40), Gravity.TOP or Gravity.START
-        ).apply { topMargin = dp(12); marginStart = dp(12) })
-        marketChipView = marketChip
-
-        val engineStatus = text("●  ENGINE ACTIVE", 10, Color.rgb(0, 245, 150), true).apply {
-            gravity = Gravity.CENTER
-            setPadding(dp(10), dp(6), dp(10), dp(6))
-            background = GradientDrawable().apply {
-                setColor(0xe808302b.toInt())
-                cornerRadius = dp(18).toFloat()
-                setStroke(dp(1), Color.rgb(0, 210, 135))
-            }
-            elevation = dp(4).toFloat()
-        }
-        chartStage.addView(engineStatus, android.widget.FrameLayout.LayoutParams(
-            -2, dp(32), Gravity.TOP or Gravity.END
-        ).apply { topMargin = dp(12); marginEnd = dp(12) })
-
-        val panelToggle = text("ENGINE  ▾", 11, Color.WHITE, true).apply {
-            gravity = Gravity.CENTER
-            setPadding(dp(12), dp(9), dp(12), dp(9))
-            background = GradientDrawable().apply {
-                setColor(0xee102b38.toInt())
-                cornerRadius = dp(18).toFloat()
-                setStroke(dp(1), Color.rgb(0, 220, 235))
-            }
-            elevation = dp(5).toFloat()
-            isClickable = true
-            isFocusable = true
-            setOnClickListener {
-                val show = engineCard.visibility != android.view.View.VISIBLE
-                val visibility = if (show) android.view.View.VISIBLE else android.view.View.GONE
-                engineCard.visibility = visibility
-                engineStatus.visibility = visibility
-                marketChip.visibility = visibility
-                resultPanelView?.visibility = visibility
-                scanGuideView?.visibility = visibility
-                resultPanelExpanded = false
-                if (show) {
-                    resultPanelView?.layoutParams = resultPanelView?.layoutParams?.apply { height = dp(42) }
-                    resultScroll.visibility = android.view.View.GONE
-                    resultHeading.visibility = android.view.View.GONE
-                }
-                text = if (show) "ENGINE  ▾" else "ENGINE  ▴"
+            engineTitle.text = if (expanded) "▣  ENGINE  ▾" else "▣  ENGINE  ▴"
+            resultPanelView?.visibility = if (expanded) android.view.View.VISIBLE else android.view.View.GONE
+            scanGuideView?.visibility = if (expanded) android.view.View.VISIBLE else android.view.View.GONE
+            resultPanelExpanded = false
+            if (expanded) {
+                resultPanelView?.layoutParams = resultPanelView?.layoutParams?.apply { height = dp(42) }
+                resultScroll.visibility = android.view.View.GONE
+                resultHeading.visibility = android.view.View.GONE
             }
         }
-        panelVisibilityButton = panelToggle
-        chartStage.addView(panelToggle, android.widget.FrameLayout.LayoutParams(
-            -2, dp(38), Gravity.TOP or Gravity.END
-        ).apply { topMargin = dp(50); marginEnd = dp(12) })
+        panelVisibilityButton = engineTitle
 
         // Activity Engine transparan berada di atas MainActivity, sehingga sentuhan tidak
         // otomatis menembus ke navigasi di belakangnya. Pasang hit-area transparan tepat
