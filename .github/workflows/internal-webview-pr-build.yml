@@ -49,7 +49,7 @@ jobs:
           test -s "$RUNNER_TEMP/release-key.jks"
       - name: Verify external signal dialog matches internal layout contract
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           set -euo pipefail
           if [[ "$GITHUB_HEAD_REF" == "feature/vps-signal-panel-ui" || "$GITHUB_HEAD_REF" == "restore/v020-run109-to-v021" || "$GITHUB_REF_NAME" == "feature/vps-signal-panel-ui" || "$GITHUB_HEAD_REF" == "restore/v020-run109-to-v021" ]]; then
