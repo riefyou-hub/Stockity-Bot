@@ -1,6 +1,8 @@
 package com.trades84.botstockity
 
 import android.app.Activity
+import android.animation.ValueAnimator
+import android.content.res.ColorStateList
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -11,6 +13,13 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.LinearGradient
+import android.graphics.Shader
+import android.graphics.ColorFilter
+import android.graphics.PixelFormat
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.net.Uri
 import android.content.ContentValues
 import android.os.Build
@@ -20,6 +29,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
+import android.view.animation.LinearInterpolator
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -78,6 +88,8 @@ class EngineAnalysisActivity : Activity() {
                     scanPendingVisualState = null
                     busy = false
                     scanButton.isEnabled = true
+                    scanButton.text = "SCAN ENGINE"
+                    scanShimmer.stop()
                 } else {
                     // Garis berhenti di batas bawah sambil menunggu analisis selesai.
                     scanVisualState = "scan_waiting"
@@ -89,6 +101,7 @@ class EngineAnalysisActivity : Activity() {
             handler.postDelayed(this, 16L)
         }
     }
+    private val scanShimmer = ScanButtonShimmerDrawable()
     private val prefs by lazy { getSharedPreferences("engine_analysis_state", MODE_PRIVATE) }
 
     private val marketReceiver = object : BroadcastReceiver() {
@@ -276,8 +289,33 @@ class EngineAnalysisActivity : Activity() {
         scanButton = Button(this).apply {
             text = "SCAN ENGINE"
             textSize = 16f
+            letterSpacing = 0.055f
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
             setTextColor(Color.WHITE)
-            setBackgroundColor(Color.rgb(0, 145, 175))
+            isAllCaps = false
+            gravity = Gravity.CENTER
+            setPadding(dp(18), dp(15), dp(18), dp(15))
+            val shape = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(Color.rgb(0, 166, 190), Color.rgb(0, 116, 151))).apply {
+                cornerRadius = dp(12).toFloat()
+                setStroke(dp(1), Color.rgb(42, 222, 235))
+            }
+            val mask = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(12).toFloat()
+                setColor(Color.WHITE)
+            }
+            background = RippleDrawable(ColorStateList.valueOf(0x66FFFFFF), shape, mask)
+            foreground = scanShimmer
+            elevation = dp(5).toFloat()
+            setOnTouchListener { view, event ->
+                when (event.actionMasked) {
+                    android.view.MotionEvent.ACTION_DOWN -> view.animate().scaleX(0.975f).scaleY(0.975f).setDuration(85L).start()
+                    android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL ->
+                        view.animate().scaleX(1f).scaleY(1f).setDuration(130L).start()
+                }
+                false
+            }
             setOnClickListener { runIndependentScan() }
         }
         val resultPanel = LinearLayout(this).apply {
@@ -652,6 +690,8 @@ class EngineAnalysisActivity : Activity() {
             return
         }
         busy = true
+        scanButton.text = "SCANNING..."
+        scanShimmer.start()
         scanVisualState = "scanning"
         scanVisualSignal = "WAIT"
         scanAnimationPhase = 0f
@@ -1098,6 +1138,8 @@ private fun renderProfessionalReport(raw: String) {
                 handler.removeCallbacks(scanAnimationTick)
                 if (scanVisualState == "scanning" || scanVisualState == "scan_waiting") scanVisualState = "idle"
                 scanButton.isEnabled = true
+                scanButton.text = "SCAN ENGINE"
+                scanShimmer.stop()
             } else {
                 // Pertahankan animasi sampai garis selesai turun, lalu tampilkan sinyal.
                 busy = true
@@ -1108,6 +1150,54 @@ private fun renderProfessionalReport(raw: String) {
         }
     }
 
+
+    private inner class ScanButtonShimmerDrawable : Drawable() {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private var phase = 0f
+        private var animator: ValueAnimator? = null
+
+        fun start() {
+            if (animator?.isStarted == true) return
+            animator = ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 1050L
+                repeatCount = ValueAnimator.INFINITE
+                interpolator = LinearInterpolator()
+                addUpdateListener {
+                    phase = it.animatedValue as Float
+                    invalidateSelf()
+                }
+                start()
+            }
+        }
+
+        fun stop() {
+            animator?.cancel()
+            animator = null
+            phase = 0f
+            invalidateSelf()
+        }
+
+        override fun draw(canvas: Canvas) {
+            val b = bounds
+            if (b.isEmpty) return
+            val center = b.left + (b.width() + dp(90)) * phase - dp(45)
+            paint.shader = LinearGradient(
+                center - dp(42).toFloat(), 0f, center + dp(42).toFloat(), 0f,
+                intArrayOf(Color.TRANSPARENT, 0x66FFFFFF, Color.TRANSPARENT),
+                floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP
+            )
+            val save = canvas.save()
+            canvas.clipRoundRect(RectF(b), dp(12).toFloat(), dp(12).toFloat())
+            canvas.drawRect(b, paint)
+            canvas.restoreToCount(save)
+            paint.shader = null
+        }
+
+        override fun setAlpha(alpha: Int) { paint.alpha = alpha; invalidateSelf() }
+        override fun setColorFilter(colorFilter: ColorFilter?) { paint.colorFilter = colorFilter; invalidateSelf() }
+        @Suppress("DEPRECATION")
+        override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+    }
 
     private fun text(value: String, size: Int, color: Int, bold: Boolean = false) = TextView(this).apply {
         text = value; textSize = size.toFloat(); setTextColor(color)
