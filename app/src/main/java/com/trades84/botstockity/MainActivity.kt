@@ -650,9 +650,9 @@ class MainActivity : Activity() {
                 const r=e.getBoundingClientRect(),tag=e.tagName.toLowerCase(),type=(e.getAttribute('type')||'').toLowerCase();
                 const aria=e.getAttribute('aria-label')||'',name=e.getAttribute('name')||'',placeholder=e.getAttribute('placeholder')||'';
                 const labels=[...(e.labels||[])].map(x=>txt(x)).join(' ');
-                const context=[aria,name,placeholder,labels,txt(e)].join(' ');
+                const context=[e.id||'',typeof e.className==='string'?e.className:'',aria,name,placeholder,labels,txt(e)].join(' ');
                 const amountLike=/amount|jumlah|nominal|stake|investment|nilai transaksi/i.test(context);
-                const safeValue=(type==='number'||amountLike)&&type!=='password'?(e.value||''):undefined;
+                const safeValue=amountLike&&type!=='password'?(e.value||''):undefined;
                 const key=[tag,e.id||'',name,aria,placeholder,txt(e)].join('|');
                 return {key,tag,id:e.id||'',className:typeof e.className==='string'?e.className:'',name,type,role:e.getAttribute('role')||'',ariaLabel:aria,placeholder,label:labels,text:txt(e),value:safeValue,disabled:!!e.disabled,readOnly:!!e.readOnly,rect:{x:Math.round(r.x),y:Math.round(r.y),width:Math.round(r.width),height:Math.round(r.height)}};
               });
