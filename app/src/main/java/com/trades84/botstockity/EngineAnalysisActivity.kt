@@ -671,23 +671,43 @@ class EngineAnalysisActivity : Activity() {
      * Engine is a transparent Activity over the Stockity WebView. Forward normal chart
      * gestures to that same WebView; keep only the cyan frame's bottom resize handle local.
      */
+    private var forwardingChartTouch = false
+    private var resizingScanFrameTouch = false
+
     override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
         val stage = chartStageView
-        if (stage != null && stage.isShown) {
-            val stageLocation = IntArray(2)
-            stage.getLocationOnScreen(stageLocation)
-            val localX = event.rawX - stageLocation[0]
-            val localY = event.rawY - stageLocation[1]
-            val insideChart = localX >= 0f && localX <= stage.width &&
-                localY >= 0f && localY <= stage.height
-            if (insideChart) {
-                val bottom = stage.height * (0.5f + scanBoxOffsetYFraction + scanBoxHeightFraction / 2f)
-                val onResizeHandle = event.actionMasked != android.view.MotionEvent.ACTION_CANCEL &&
-                    kotlin.math.abs(localX - stage.width / 2f) <= dp(38) &&
-                    localY >= bottom - dp(38) && localY <= bottom + dp(38)
-                if (!onResizeHandle && MainActivity.dispatchTouchToStockityWebView(event, window.decorView)) {
-                    return true
+        if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
+            forwardingChartTouch = false
+            resizingScanFrameTouch = false
+            if (stage != null && stage.isShown) {
+                val stageLocation = IntArray(2)
+                stage.getLocationOnScreen(stageLocation)
+                val localX = event.rawX - stageLocation[0]
+                val localY = event.rawY - stageLocation[1]
+                val insideChart = localX >= 0f && localX <= stage.width &&
+                    localY >= 0f && localY <= stage.height
+                if (insideChart) {
+                    val bottom = stage.height * (0.5f + scanBoxOffsetYFraction + scanBoxHeightFraction / 2f)
+                    resizingScanFrameTouch =
+                        kotlin.math.abs(localX - stage.width / 2f) <= dp(38) &&
+                        localY >= bottom - dp(38) && localY <= bottom + dp(38)
+                    if (!resizingScanFrameTouch) {
+                        forwardingChartTouch = MainActivity.dispatchTouchToStockityWebView(event, window.decorView)
+                        if (forwardingChartTouch) return true
+                    }
                 }
+            }
+        } else if (forwardingChartTouch) {
+            val handled = MainActivity.dispatchTouchToStockityWebView(event, window.decorView)
+            if (event.actionMasked == android.view.MotionEvent.ACTION_UP ||
+                event.actionMasked == android.view.MotionEvent.ACTION_CANCEL) {
+                forwardingChartTouch = false
+            }
+            return handled
+        } else if (resizingScanFrameTouch) {
+            if (event.actionMasked == android.view.MotionEvent.ACTION_UP ||
+                event.actionMasked == android.view.MotionEvent.ACTION_CANCEL) {
+                resizingScanFrameTouch = false
             }
         }
         return super.dispatchTouchEvent(event)
