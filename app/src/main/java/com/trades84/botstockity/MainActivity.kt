@@ -213,6 +213,7 @@ class MainActivity : Activity() {
         header.addView(label("BOT STOCKITY", 27, cyan))
         statusView = label("●  SIAP DIGUNAKAN", 13, cyan)
         val appVersion = packageManager.getPackageInfo(packageName, 0).versionName ?: "--"
+        lateinit var domDiagnosticSection: LinearLayout
         var developerTapCount = 0
         var developerLastTapAt = 0L
         val versionLabel = label("VERSI $appVersion  |  RIEFYOU EDITION", 11, muted)
@@ -322,7 +323,7 @@ class MainActivity : Activity() {
         updateSection.addView(actionButton("CEK PEMBARUAN") { updateManager.checkManually() })
         settingsSections.add(updateSection)
 
-        val domDiagnosticSection = sectionBox("DOM READ-ONLY DIAGNOSTIC")
+        domDiagnosticSection = sectionBox("DOM READ-ONLY DIAGNOSTIC")
         domDiagnosticSection.visibility = View.GONE
         domDiagnosticSection.addView(label("Hanya membaca elemen DOM. Tidak mengubah nilai, tidak menekan kontrol, dan tidak mengirim order.", 11, muted))
         domDiagnosticSection.addView(actionButton("AMBIL SNAPSHOT A") { captureDomDiagnosticSnapshot(false) })
