@@ -69,6 +69,8 @@ class EngineAnalysisActivity : Activity() {
     private var resultPanelExpanded = false
     private var scanGuideView: android.view.View? = null
     private var chartStageView: android.view.View? = null
+    private var resultPanelView: android.view.View? = null
+    private var panelVisibilityButton: android.widget.TextView? = null
     private var scanVisualState = "idle"
     private var scanVisualSignal = "WAIT"
     private var scanAnimationPhase = 0f
@@ -585,6 +587,7 @@ class EngineAnalysisActivity : Activity() {
             isFillViewport = false
             addView(resultContent)
         }
+        resultPanelView = resultPanel
         resultPanel.addView(resultScroll, LinearLayout.LayoutParams(-1, 0, 1f))
         resultScroll.visibility = android.view.View.GONE
         resultPanel.minimumHeight = dp(34)
@@ -627,11 +630,46 @@ class EngineAnalysisActivity : Activity() {
             marginEnd = dp(12)
         })
 
-        // Scan button berada paling bawah, tepat di atas navigasi, menutup area BUY/SELL.
-        root.addView(scanButton, LinearLayout.LayoutParams(-1, dp(54)).apply {
-            topMargin = 0
-            bottomMargin = dp(2)
-            marginStart = dp(12)
+        // Kontrol Engine mengambang di dalam area chart; area transaksi Stockity di bawah tetap bebas.
+        scanButton.textSize = 13f
+        scanButton.setPadding(dp(10), dp(8), dp(10), dp(8))
+        chartStage.addView(scanButton, android.widget.FrameLayout.LayoutParams(
+            dp(132), dp(52), Gravity.END or Gravity.CENTER_VERTICAL
+        ).apply {
+            marginEnd = dp(12)
+        })
+        val panelToggle = text("ENGINE  ▴", 11, Color.WHITE, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(12), dp(9), dp(12), dp(9))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xee102b38.toInt())
+                cornerRadius = dp(18).toFloat()
+                setStroke(dp(1), Color.rgb(0, 220, 235))
+            }
+            elevation = dp(5).toFloat()
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                val panel = resultPanelView ?: return@setOnClickListener
+                val show = panel.visibility != android.view.View.VISIBLE
+                if (show) {
+                    resultPanelExpanded = false
+                    panel.visibility = android.view.View.VISIBLE
+                    panel.layoutParams = panel.layoutParams.apply { height = dp(42) }
+                    resultScroll.visibility = android.view.View.GONE
+                    resultHeading.visibility = android.view.View.GONE
+                } else {
+                    panel.visibility = android.view.View.GONE
+                    resultPanelExpanded = false
+                }
+                text = if (show) "ENGINE  ▴" else "ENGINE  ▾"
+            }
+        }
+        panelVisibilityButton = panelToggle
+        chartStage.addView(panelToggle, android.widget.FrameLayout.LayoutParams(
+            -2, dp(38), Gravity.TOP or Gravity.END
+        ).apply {
+            topMargin = dp(12)
             marginEnd = dp(12)
         })
 
@@ -687,6 +725,16 @@ class EngineAnalysisActivity : Activity() {
                 val insideChart = localX >= 0f && localX <= stage.width &&
                     localY >= 0f && localY <= stage.height
                 if (insideChart) {
+                    fun hit(view: android.view.View?): Boolean {
+                        if (view == null || view.visibility != android.view.View.VISIBLE) return false
+                        val location = IntArray(2)
+                        view.getLocationOnScreen(location)
+                        return event.rawX >= location[0] && event.rawX <= location[0] + view.width &&
+                            event.rawY >= location[1] && event.rawY <= location[1] + view.height
+                    }
+                    if (hit(scanButton) || hit(panelVisibilityButton)) {
+                        return super.dispatchTouchEvent(event)
+                    }
                     val bottom = stage.height * (0.5f + scanBoxOffsetYFraction + scanBoxHeightFraction / 2f)
                     resizingScanFrameTouch =
                         kotlin.math.abs(localX - stage.width / 2f) <= dp(38) &&
