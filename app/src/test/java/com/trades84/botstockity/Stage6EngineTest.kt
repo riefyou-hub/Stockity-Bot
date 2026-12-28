@@ -36,20 +36,20 @@ class Stage6EngineTest {
     @Test fun waitWhenBuyTimerIsUnreadableOrTooShort() {
         val unreadable = Stage6Engine.evaluate(alignedBuy, true, null)
         assertEquals("Waktu beli tidak terbaca", unreadable.waitReason)
-        val short = Stage6Engine.evaluate(alignedBuy, true, 9)
-        assertEquals("Sisa waktu beli < 10 dtk (minimum 10 dtk)", short.waitReason)
-        val boundary = Stage6Engine.evaluate(alignedBuy, true, 9)
+        val short = Stage6Engine.evaluate(alignedBuy, true, 0)
+        assertEquals("Sisa waktu beli < 1 dtk (minimum 1 dtk)", short.waitReason)
+        val boundary = Stage6Engine.evaluate(alignedBuy, true, 0)
         assertEquals("WAIT", boundary.signal)
-        val atMinimum = Stage6Engine.evaluate(alignedBuy, true, 10)
+        val atMinimum = Stage6Engine.evaluate(alignedBuy, true, 1)
         assertEquals("BUY", atMinimum.signal)
         val ready = Stage6Engine.evaluate(alignedBuy, true, 30)
         assertEquals("BUY", ready.signal)
     }
 
     @Test fun configurableMinimumBuyTimeCanBeChangedOrDisabled() {
-        val defaultWait = Stage6Engine.evaluate(alignedBuy, true, 4)
+        val defaultWait = Stage6Engine.evaluate(alignedBuy, true, 0)
         assertEquals("WAIT", defaultWait.signal)
-        assertEquals("Sisa waktu beli < 10 dtk (minimum 10 dtk)", defaultWait.waitReason)
+        assertEquals("Sisa waktu beli < 1 dtk (minimum 1 dtk)", defaultWait.waitReason)
 
         val fiveSecondGate = Stage6Engine.evaluate(alignedBuy, true, 4, minimumBuySeconds = 5)
         assertEquals("WAIT", fiveSecondGate.signal)
@@ -73,18 +73,20 @@ class Stage6EngineTest {
     }
 
     @Test fun waitWhenScoreDoesNotReachThreshold() {
-        val r = Stage6Engine.evaluate(List(6) { 0.1 }, true, 30)
+        val r = Stage6Engine.evaluate(List(6) { 0.1 }, true, 30, minimumDifferencePoints = 15)
         assertEquals("WAIT", r.signal)
         assertTrue(r.waitReason.contains("ambang"))
     }
 
-    @Test fun configurableDifferenceUsesTenPointThresholdWithoutChangingDefault() {
+    @Test fun defaultDifferenceIsTenPointsAndCanBeConfigured() {
         val balancedBuy = List(6) { 0.1 }
         val defaultResult = Stage6Engine.evaluate(balancedBuy, true, 30)
         val tenPointResult = Stage6Engine.evaluate(balancedBuy, true, 30, minimumDifferencePoints = 10)
         val tenPointSell = Stage6Engine.evaluate(List(6) { -0.1 }, true, 30, minimumDifferencePoints = 10)
 
-        assertEquals("WAIT", defaultResult.signal)
+        assertEquals(10, Stage6Engine.DEFAULT_SCORE_DIFFERENCE_POINTS)
+        assertEquals(10.0, defaultResult.difference, 1e-12)
+        assertEquals("BUY", defaultResult.signal)
         assertEquals(10.0, tenPointResult.difference, 1e-12)
         assertEquals("BUY", tenPointResult.signal)
         assertEquals("SELL", tenPointSell.signal)

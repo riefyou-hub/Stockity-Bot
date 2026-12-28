@@ -1,6 +1,8 @@
 package com.trades84.botstockity
 
 import android.app.Activity
+import android.animation.ValueAnimator
+import android.content.res.ColorStateList
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -11,6 +13,13 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.LinearGradient
+import android.graphics.Shader
+import android.graphics.ColorFilter
+import android.graphics.PixelFormat
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.net.Uri
 import android.content.ContentValues
 import android.os.Build
@@ -20,6 +29,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
+import android.view.animation.LinearInterpolator
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -45,6 +55,7 @@ class EngineAnalysisActivity : Activity() {
     private lateinit var factorTable: android.widget.TableLayout
     private lateinit var resultDetailView: TextView
     private lateinit var detailToggle: TextView
+    private lateinit var outcomeRow: LinearLayout
     private var rawDetailsExpanded = false
     private lateinit var scanButton: Button
     private var market = "--"
@@ -57,6 +68,9 @@ class EngineAnalysisActivity : Activity() {
     private var scanBoxOffsetYFraction = 0f
     private var resultPanelExpanded = false
     private var scanGuideView: android.view.View? = null
+    private var chartStageView: android.view.View? = null
+    private var resultPanelView: android.view.View? = null
+    private var panelVisibilityButton: android.widget.TextView? = null
     private var scanVisualState = "idle"
     private var scanVisualSignal = "WAIT"
     private var scanAnimationPhase = 0f
@@ -77,6 +91,8 @@ class EngineAnalysisActivity : Activity() {
                     scanPendingVisualState = null
                     busy = false
                     scanButton.isEnabled = true
+                    scanButton.text = "◎\nSCAN\nENGINE"
+                    scanShimmer.stop()
                 } else {
                     // Garis berhenti di batas bawah sambil menunggu analisis selesai.
                     scanVisualState = "scan_waiting"
@@ -88,6 +104,7 @@ class EngineAnalysisActivity : Activity() {
             handler.postDelayed(this, 16L)
         }
     }
+    private val scanShimmer = ScanButtonShimmerDrawable()
     private val prefs by lazy { getSharedPreferences("engine_analysis_state", MODE_PRIVATE) }
 
     private val marketReceiver = object : BroadcastReceiver() {
@@ -175,49 +192,43 @@ class EngineAnalysisActivity : Activity() {
                 val top = centerY - boxHeight / 2f
                 val bottom = centerY + boxHeight / 2f
                 canvas.drawRoundRect(left, top, right, bottom, dp(14).toFloat(), dp(14).toFloat(), framePaint)
-                when (scanVisualState) {
-                    "scanning", "scan_waiting" -> {
-                        val travel = scanAnimationProgress.coerceIn(0f, 1f)
-                        val scanY = top + dp(18) + (bottom - top - dp(36)) * travel
-                        canvas.drawLine(left + dp(2), scanY, right - dp(2), scanY, linePaint)
+                // Animasi garis barcode tetap dihapus. Visual BUY/SELL dikembalikan.
+                if (scanVisualState == "signal") {
+                    val isBuy = scanVisualSignal == "BUY"
+                    val signalColor = if (isBuy) Color.rgb(35, 255, 95) else Color.rgb(255, 76, 83)
+                    val cx = centerX
+                    val cy = (top + bottom) / 2f
+                    val radius = minOf(boxWidth, boxHeight) * 0.205f
+                    val pulse = 1f + 0.025f * kotlin.math.sin(scanAnimationPhase.toDouble()).toFloat()
+                    signalRingPaint.color = Color.argb(145, Color.red(signalColor), Color.green(signalColor), Color.blue(signalColor))
+                    signalRingPaint.setShadowLayer(dp(12).toFloat(), 0f, 0f, signalColor)
+                    signalAccentPaint.color = Color.argb(205, Color.red(signalColor), Color.green(signalColor), Color.blue(signalColor))
+                    signalAccentPaint.setShadowLayer(dp(9).toFloat(), 0f, 0f, signalColor)
+                    signalTextPaint.color = signalColor
+                    signalTextPaint.textSize = dp(37).toFloat()
+                    signalTextPaint.setShadowLayer(dp(12).toFloat(), 0f, 0f, signalColor)
+                    signalArrowPaint.color = signalColor
+                    signalArrowPaint.setShadowLayer(dp(10).toFloat(), 0f, 0f, signalColor)
+                    canvas.drawCircle(cx, cy, radius * pulse, signalRingPaint)
+                    signalAccentPaint.strokeWidth = dp(1).toFloat()
+                    canvas.drawCircle(cx, cy, radius * 0.88f, signalAccentPaint)
+                    signalAccentPaint.strokeWidth = dp(3).toFloat()
+                    canvas.drawArc(cx - radius * 1.08f, cy - radius * 1.08f, cx + radius * 1.08f, cy + radius * 1.08f,
+                        if (isBuy) 205f else 25f, 125f, false, signalAccentPaint)
+                    val arrow = android.graphics.Path().apply {
+                        val direction = if (isBuy) 1f else -1f
+                        val y = cy - radius * 0.08f
+                        moveTo(cx - radius * 0.30f, y + direction * radius * 0.04f)
+                        lineTo(cx, y - direction * radius * 0.25f)
+                        lineTo(cx + radius * 0.30f, y + direction * radius * 0.04f)
+                        moveTo(cx - radius * 0.30f, y + direction * radius * 0.27f)
+                        lineTo(cx, y - direction * radius * 0.02f)
+                        lineTo(cx + radius * 0.30f, y + direction * radius * 0.27f)
                     }
-                    "signal" -> {
-                        val isBuy = scanVisualSignal == "BUY"
-                        val signalColor = if (isBuy) Color.rgb(35, 255, 95) else Color.rgb(255, 76, 83)
-                        val cx = centerX
-                        val cy = (top + bottom) / 2f
-                        val radius = minOf(boxWidth, boxHeight) * 0.205f
-                        val pulse = 1f + 0.025f * kotlin.math.sin(scanAnimationPhase.toDouble()).toFloat()
-                        signalRingPaint.color = Color.argb(145, Color.red(signalColor), Color.green(signalColor), Color.blue(signalColor))
-                        signalRingPaint.setShadowLayer(dp(12).toFloat(), 0f, 0f, signalColor)
-                        signalAccentPaint.color = Color.argb(205, Color.red(signalColor), Color.green(signalColor), Color.blue(signalColor))
-                        signalAccentPaint.setShadowLayer(dp(9).toFloat(), 0f, 0f, signalColor)
-                        signalTextPaint.color = signalColor
-                        signalTextPaint.textSize = dp(37).toFloat()
-                        signalTextPaint.setShadowLayer(dp(12).toFloat(), 0f, 0f, signalColor)
-                        signalArrowPaint.color = signalColor
-                        signalArrowPaint.setShadowLayer(dp(10).toFloat(), 0f, 0f, signalColor)
-                        canvas.drawCircle(cx, cy, radius * pulse, signalRingPaint)
-                        signalAccentPaint.strokeWidth = dp(1).toFloat()
-                        canvas.drawCircle(cx, cy, radius * 0.88f, signalAccentPaint)
-                        signalAccentPaint.strokeWidth = dp(3).toFloat()
-                        canvas.drawArc(cx - radius * 1.08f, cy - radius * 1.08f, cx + radius * 1.08f, cy + radius * 1.08f,
-                            if (isBuy) 205f else 25f, 125f, false, signalAccentPaint)
-                        val arrow = android.graphics.Path().apply {
-                            // Ujung panah BUY berada di atas; ujung panah SELL berada di bawah.
-                            val direction = if (isBuy) 1f else -1f
-                            val y = cy - radius * 0.08f
-                            moveTo(cx - radius * 0.30f, y + direction * radius * 0.04f)
-                            lineTo(cx, y - direction * radius * 0.25f)
-                            lineTo(cx + radius * 0.30f, y + direction * radius * 0.04f)
-                            moveTo(cx - radius * 0.30f, y + direction * radius * 0.27f)
-                            lineTo(cx, y - direction * radius * 0.02f)
-                            lineTo(cx + radius * 0.30f, y + direction * radius * 0.27f)
-                        }
-                        canvas.drawPath(arrow, signalArrowPaint)
-                        canvas.drawText(scanVisualSignal, cx, cy + radius * 0.58f, signalTextPaint)
-                    }
+                    canvas.drawPath(arrow, signalArrowPaint)
+                    canvas.drawText(scanVisualSignal, cx, cy + radius * 0.58f, signalTextPaint)
                 }
+
                 // Handle tengah bawah hanya mengubah tinggi; lebar bingkai selalu selebar layar.
                 canvas.drawCircle(centerX, bottom, dp(10).toFloat(), linePaint)
             }
@@ -272,6 +283,7 @@ class EngineAnalysisActivity : Activity() {
             }
         }
         scanGuideView = scanGuide
+        chartStageView = chartStage
         chartStage.addView(scanGuide, android.widget.FrameLayout.LayoutParams(-1, -1))
         root.addView(chartStage, LinearLayout.LayoutParams(-1, 0, 1.0f).apply {
             topMargin = dp(4)
@@ -279,10 +291,36 @@ class EngineAnalysisActivity : Activity() {
         })
 
         scanButton = Button(this).apply {
-            text = "⌗   SCAN ENGINE"
-            textSize = 16f
+            text = "◎\nSCAN\nENGINE"
+            textSize = 13f
+            letterSpacing = 0.01f
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
             setTextColor(Color.WHITE)
-            setBackgroundColor(Color.rgb(0, 145, 175))
+            isAllCaps = false
+            gravity = Gravity.CENTER
+            minWidth = 0
+            minHeight = 0
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+            val buttonGradient = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(0xff073b48.toInt(), 0xff061d2b.toInt())).apply {
+                setShape(GradientDrawable.OVAL)
+                setStroke(dp(2), Color.rgb(0, 235, 225))
+            }
+            val mask = GradientDrawable().apply {
+                setShape(GradientDrawable.OVAL)
+                setColor(Color.WHITE)
+            }
+            background = RippleDrawable(ColorStateList.valueOf(0x66FFFFFF), buttonGradient, mask)
+            foreground = scanShimmer
+            elevation = dp(5).toFloat()
+            setOnTouchListener { view, event ->
+                when (event.actionMasked) {
+                    android.view.MotionEvent.ACTION_DOWN -> view.animate().scaleX(0.975f).scaleY(0.975f).setDuration(85L).start()
+                    android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL ->
+                        view.animate().scaleX(1f).scaleY(1f).setDuration(130L).start()
+                }
+                false
+            }
             setOnClickListener { runIndependentScan() }
         }
         val resultPanel = LinearLayout(this).apply {
@@ -339,12 +377,207 @@ class EngineAnalysisActivity : Activity() {
             adjustViewBounds = true
             scaleType = ImageView.ScaleType.FIT_CENTER
             visibility = android.view.View.GONE
+            isClickable = true
+            contentDescription = "Sentuh untuk melihat screenshot Engine ukuran besar"
+            setOnClickListener { openScreenshotZoom() }
         }
+        // Pengaturan ambang selisih BUY/SELL untuk keputusan Engine.
+        val scoreSettingRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(3), dp(14), dp(3))
+        }
+        val scoreSettingLabel = text("SELISIH SKOR MINIMUM", 11, Color.rgb(190, 210, 225), true)
+        scoreSettingRow.addView(scoreSettingLabel, LinearLayout.LayoutParams(0, dp(42), 1f))
+        val scoreDifferenceInput = android.widget.EditText(this).apply {
+            setText(prefs.getInt("minimum_score_difference_points", Stage6Engine.DEFAULT_SCORE_DIFFERENCE_POINTS).toString())
+            setTextColor(Color.WHITE)
+            setHintTextColor(0xff91a5b8.toInt())
+            hint = "10"
+            textSize = 15f
+            gravity = Gravity.CENTER
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            isSingleLine = true
+            filters = arrayOf(android.text.InputFilter.LengthFilter(2))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xff172b40.toInt())
+                cornerRadius = dp(8).toFloat()
+                setStroke(dp(1), Color.rgb(44, 190, 205))
+            }
+            setPadding(dp(8), dp(4), dp(8), dp(4))
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    s?.toString()?.toIntOrNull()?.takeIf { it in 1..50 }?.let {
+                        prefs.edit().putInt("minimum_score_difference_points", it).apply()
+                    }
+                }
+                override fun afterTextChanged(s: android.text.Editable?) {}
+            })
+            setOnFocusChangeListener { _, hasFocus ->
+                if (!hasFocus) {
+                    val value = text.toString().toIntOrNull()?.coerceIn(1, 50)
+                        ?: prefs.getInt("minimum_score_difference_points", Stage6Engine.DEFAULT_SCORE_DIFFERENCE_POINTS)
+                    prefs.edit().putInt("minimum_score_difference_points", value).apply()
+                    if (text.toString() != value.toString()) setText(value.toString())
+                }
+            }
+        }
+        scoreSettingRow.addView(scoreDifferenceInput, LinearLayout.LayoutParams(dp(64), dp(38)))
+
+        // Filter sideways dapat diaktifkan/nonaktifkan tanpa mematikan filter volatilitas atau timer.
+        val sidewaysFilterRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(2), dp(14), dp(2))
+        }
+        val sidewaysFilterLabel = text("FILTER STRUKTUR PASAR SIDEWAYS", 11, Color.rgb(190, 210, 225), true)
+        sidewaysFilterRow.addView(sidewaysFilterLabel, LinearLayout.LayoutParams(0, dp(44), 1f))
+        val sidewaysFilterSwitch = android.widget.Switch(this).apply {
+            isChecked = prefs.getBoolean("engine_sideways_filter_enabled", true)
+            contentDescription = "Aktifkan filter struktur pasar sideways"
+            setOnCheckedChangeListener { _, enabled ->
+                prefs.edit().putBoolean("engine_sideways_filter_enabled", enabled).apply()
+                status.text = if (enabled) "Filter sideways AKTIF" else "Filter sideways NONAKTIF; filter volatilitas dan timer tetap berlaku"
+            }
+        }
+        sidewaysFilterRow.addView(sidewaysFilterSwitch, LinearLayout.LayoutParams(-2, dp(44)))
+
+        // Penyimpanan screenshot Engine dapat dikendalikan pengguna dan tersimpan antar-sesi.
+        val screenshotSaveRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(2), dp(14), dp(2))
+        }
+        val screenshotSaveLabel = text("SIMPAN SCREENSHOT HASIL SCAN", 11, Color.rgb(190, 210, 225), true)
+        screenshotSaveRow.addView(screenshotSaveLabel, LinearLayout.LayoutParams(0, dp(44), 1f))
+        val screenshotSaveSwitch = android.widget.Switch(this).apply {
+            isChecked = prefs.getBoolean("engine_save_screenshots_enabled", false)
+            contentDescription = "Simpan screenshot hasil scan Engine ke Download/BotStockity"
+            setOnCheckedChangeListener { _, enabled ->
+                prefs.edit().putBoolean("engine_save_screenshots_enabled", enabled).apply()
+                status.text = if (enabled) "Penyimpanan screenshot AKTIF • Download/BotStockity" else "Penyimpanan screenshot NONAKTIF • file lama tetap tersimpan"
+            }
+        }
+        screenshotSaveRow.addView(screenshotSaveSwitch, LinearLayout.LayoutParams(-2, dp(44)))
+
+        // Statistik hasil yang dikonfirmasi di Engine; disimpan terpisah dari data pembelajaran.
+        fun statCount(key: String) = prefs.getInt(key, 0).coerceAtLeast(0)
+        lateinit var winStat: TextView
+        lateinit var lossStat: TextView
+        lateinit var cancelStat: TextView
+        lateinit var rateStat: TextView
+        lateinit var totalStat: TextView
+        fun refreshEngineStats() {
+            val wins = statCount("engine_stats_win")
+            val losses = statCount("engine_stats_loss")
+            val cancelled = statCount("engine_stats_cancel")
+            val decided = wins + losses
+            val rate = if (decided > 0) wins * 100.0 / decided else 0.0
+            winStat.text = wins.toString()
+            lossStat.text = losses.toString()
+            cancelStat.text = cancelled.toString()
+            rateStat.text = String.format(Locale.US, "%.2f%%", rate)
+            totalStat.text = "TOTAL TRANSAKSI  ${wins + losses + cancelled}"
+        }
+        val engineStatsCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xff142438.toInt())
+                cornerRadius = dp(10).toFloat()
+                setStroke(dp(1), Color.rgb(44, 76, 101))
+            }
+        }
+        engineStatsCard.addView(text("STATISTIK PERFORMA ENGINE", 11, Color.rgb(45, 205, 220), true))
+        val statsCells = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(8), 0, dp(6))
+        }
+        fun statCell(label: String, valueColor: Int): LinearLayout {
+            val cell = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(dp(3), dp(8), dp(3), dp(8))
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(0xff1a3047.toInt())
+                    cornerRadius = dp(7).toFloat()
+                }
+            }
+            val value = text("0", 20, valueColor, true).apply { gravity = Gravity.CENTER }
+            cell.addView(value, LinearLayout.LayoutParams(-1, -2))
+            cell.addView(text(label, 10, Color.rgb(205, 218, 230), true).apply { gravity = Gravity.CENTER })
+            when (label) {
+                "WIN" -> winStat = value
+                "LOSS" -> lossStat = value
+                "BATAL" -> cancelStat = value
+            }
+            return cell
+        }
+        listOf(
+            statCell("WIN", Color.rgb(74, 222, 128)),
+            statCell("LOSS", Color.rgb(251, 113, 133)),
+            statCell("BATAL", Color.rgb(203, 213, 225))
+        ).forEach { statsCells.addView(it, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(5) }) }
+        engineStatsCard.addView(statsCells)
+        rateStat = text("0.00%", 23, Color.rgb(74, 222, 128), true).apply { gravity = Gravity.CENTER }
+        engineStatsCard.addView(text("WINRATE", 10, Color.rgb(145, 221, 232), true).apply { gravity = Gravity.CENTER })
+        engineStatsCard.addView(rateStat, LinearLayout.LayoutParams(-1, -2))
+        totalStat = text("TOTAL TRANSAKSI  0", 10, Color.rgb(190, 210, 225), true).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(6), 0, 0)
+        }
+        engineStatsCard.addView(totalStat)
+        refreshEngineStats()
+
+
+        outcomeRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(6), dp(4), dp(6), dp(4))
+        }
+        listOf("WIN" to "MENANG", "LOSS" to "KALAH", "BATAL" to "BATAL").forEach { (label, outcome) ->
+            outcomeRow.addView(Button(this).apply {
+                text = label
+                textSize = 10f
+                isAllCaps = false
+                setTextColor(Color.WHITE)
+                setOnClickListener {
+                    AdaptiveFactorWeights.recordOutcome(prefs, outcome)
+                    val statsKey = when (outcome) {
+                        "MENANG" -> "engine_stats_win"
+                        "KALAH" -> "engine_stats_loss"
+                        else -> "engine_stats_cancel"
+                    }
+                    prefs.edit().putInt(statsKey, statCount(statsKey) + 1).apply()
+                    refreshEngineStats()
+                    // Setelah WIN/LOSS/BATAL dikonfirmasi, hilangkan visual BUY/SELL dari chart.
+                    scanVisualState = "idle"
+                    scanVisualSignal = "WAIT"
+                    scanPendingVisualState = null
+                    scanGuideView?.invalidate()
+                    outcomeRow.visibility = if (AdaptiveFactorWeights.hasPending(prefs)) android.view.View.VISIBLE else android.view.View.GONE
+                    val count = AdaptiveFactorWeights.sampleCount(prefs)
+                    android.widget.Toast.makeText(this@EngineAnalysisActivity,
+                        if (outcome == "BATAL") "Hasil dibatalkan; tidak melatih bobot." else "Hasil Engine tersimpan. Sampel pembelajaran: $count",
+                        android.widget.Toast.LENGTH_LONG).show()
+                    status.text = if (count < 20) "Bobot awal seimbang • butuh 20 hasil WIN/LOSS (saat ini $count)" else "Bobot adaptif diperbarui dari $count hasil Engine"
+                }
+            }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(4) })
+        }
+        outcomeRow.visibility = if (AdaptiveFactorWeights.hasPending(prefs)) android.view.View.VISIBLE else android.view.View.GONE
+
+
         val resultContent = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(capturePreview, LinearLayout.LayoutParams(-1, dp(130)))
             addView(resultView, LinearLayout.LayoutParams(-1, -2))
             addView(summaryTable, LinearLayout.LayoutParams(-1, -2))
+            addView(scoreSettingRow, LinearLayout.LayoutParams(-1, dp(44)))
+            addView(sidewaysFilterRow, LinearLayout.LayoutParams(-1, dp(48)))
+            addView(screenshotSaveRow, LinearLayout.LayoutParams(-1, dp(48)))
+            addView(engineStatsCard, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(6), dp(8), dp(6), dp(8)) })
+            addView(outcomeRow, LinearLayout.LayoutParams(-1, dp(48)))
             addView(factorTable, LinearLayout.LayoutParams(-1, -2))
             addView(detailToggle, LinearLayout.LayoutParams(-1, -2))
             addView(resultDetailView, LinearLayout.LayoutParams(-1, -2))
@@ -355,6 +588,7 @@ class EngineAnalysisActivity : Activity() {
             isFillViewport = false
             addView(resultContent)
         }
+        resultPanelView = resultPanel
         resultPanel.addView(resultScroll, LinearLayout.LayoutParams(-1, 0, 1f))
         resultScroll.visibility = android.view.View.GONE
         resultPanel.minimumHeight = dp(34)
@@ -363,7 +597,7 @@ class EngineAnalysisActivity : Activity() {
             resultScroll.visibility = if (resultPanelExpanded) android.view.View.VISIBLE else android.view.View.GONE
             resultHeading.visibility = if (resultPanelExpanded) android.view.View.VISIBLE else android.view.View.GONE
             resultPanel.layoutParams = resultPanel.layoutParams.apply {
-                height = if (resultPanelExpanded) (resources.displayMetrics.heightPixels * 0.42f).toInt() else dp(34)
+                height = if (resultPanelExpanded) ((chartStageView?.height ?: resources.displayMetrics.heightPixels) * 0.42f).toInt() else dp(34)
                 (this as? LinearLayout.LayoutParams)?.weight = 0f
             }
             resultPanel.requestLayout()
@@ -390,20 +624,127 @@ class EngineAnalysisActivity : Activity() {
                 else -> true
             }
         }
-        root.addView(resultPanel, LinearLayout.LayoutParams(-1, dp(42)).apply {
-            topMargin = 0
-            bottomMargin = 0
+        // Panel hasil berada di dalam area chart, bukan di atas kontrol transaksi Stockity.
+        chartStage.addView(resultPanel, android.widget.FrameLayout.LayoutParams(
+            -1, dp(42), Gravity.BOTTOM
+        ).apply {
+            bottomMargin = dp(8)
             marginStart = dp(12)
             marginEnd = dp(12)
         })
 
-        // Scan button berada paling bawah, tepat di atas navigasi, menutup area BUY/SELL.
-        root.addView(scanButton, LinearLayout.LayoutParams(-1, dp(54)).apply {
-            topMargin = 0
-            bottomMargin = dp(2)
-            marginStart = dp(12)
-            marginEnd = dp(12)
+        // Kartu Engine floating mengikuti acuan visual: status aktif, kartu ENGINE, dan tombol scan bulat.
+        val engineCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(8), dp(9), dp(8), dp(10))
+            background = GradientDrawable().apply {
+                setColor(0xee061c2a.toInt())
+                cornerRadius = dp(18).toFloat()
+                setStroke(dp(1), Color.rgb(0, 225, 220))
+            }
+            elevation = dp(9).toFloat()
+        }
+        val engineTitle = text("▣  ENGINE  ▾", 11, Color.WHITE, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(1), 0, dp(4))
+            isClickable = true
+            isFocusable = true
+        }
+        engineCard.addView(engineTitle, LinearLayout.LayoutParams(-1, dp(24)))
+        engineCard.addView(scanButton, LinearLayout.LayoutParams(dp(70), dp(70)).apply {
+            gravity = Gravity.CENTER
         })
+        chartStage.addView(engineCard, android.widget.FrameLayout.LayoutParams(
+            dp(92), dp(120), Gravity.END or Gravity.CENTER_VERTICAL
+        ).apply { marginEnd = dp(12) })
+
+        // Simpan posisi panel secara relatif agar tetap berada di dalam chart pada ukuran layar berbeda.
+        val enginePositionPrefs = getSharedPreferences("engine_market_state", MODE_PRIVATE)
+        chartStage.post {
+            val savedX = enginePositionPrefs.getFloat("engine_card_x", -1f)
+            val savedY = enginePositionPrefs.getFloat("engine_card_y", -1f)
+            if (savedX >= 0f && savedY >= 0f) {
+                val lp = engineCard.layoutParams as android.widget.FrameLayout.LayoutParams
+                lp.gravity = Gravity.TOP or Gravity.START
+                lp.leftMargin = (savedX * (chartStage.width - engineCard.width).coerceAtLeast(0)).toInt()
+                lp.topMargin = (savedY * (chartStage.height - engineCard.height).coerceAtLeast(0)).toInt()
+                engineCard.layoutParams = lp
+            }
+        }
+
+        // Ketuk judul untuk buka/tutup; geser judul untuk memindahkan kartu Engine.
+        var titleDownX = 0f
+        var titleDownY = 0f
+        var cardStartLeft = 0
+        var cardStartTop = 0
+        var titleDragging = false
+        engineTitle.setOnTouchListener { view, event ->
+            when (event.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    titleDownX = event.rawX
+                    titleDownY = event.rawY
+                    val loc = IntArray(2)
+                    engineCard.getLocationOnScreen(loc)
+                    val stageLoc = IntArray(2)
+                    chartStage.getLocationOnScreen(stageLoc)
+                    cardStartLeft = loc[0] - stageLoc[0]
+                    cardStartTop = loc[1] - stageLoc[1]
+                    titleDragging = false
+                    view.parent?.requestDisallowInterceptTouchEvent(true)
+                    true
+                }
+                android.view.MotionEvent.ACTION_MOVE -> {
+                    val dx = event.rawX - titleDownX
+                    val dy = event.rawY - titleDownY
+                    if (titleDragging || kotlin.math.abs(dx) > dp(6) || kotlin.math.abs(dy) > dp(6)) {
+                        titleDragging = true
+                        val maxLeft = (chartStage.width - engineCard.width).coerceAtLeast(0)
+                        val maxTop = (chartStage.height - engineCard.height).coerceAtLeast(0)
+                        val left = (cardStartLeft + dx.toInt()).coerceIn(0, maxLeft)
+                        val top = (cardStartTop + dy.toInt()).coerceIn(0, maxTop)
+                        val lp = engineCard.layoutParams as android.widget.FrameLayout.LayoutParams
+                        lp.gravity = Gravity.TOP or Gravity.START
+                        lp.leftMargin = left
+                        lp.topMargin = top
+                        engineCard.layoutParams = lp
+                    }
+                    true
+                }
+                android.view.MotionEvent.ACTION_UP -> {
+                    if (!titleDragging) {
+                        // ENGINE hanya menampilkan/menyembunyikan panel hasil.
+                        // Bingkai scan animasi, kartu floating, dan tombol SCAN tetap terlihat.
+                        val showResultPanel = resultPanelView?.visibility != android.view.View.VISIBLE
+                        engineTitle.text = if (showResultPanel) "▣  ENGINE  ▾" else "▣  ENGINE  ▴"
+                        resultPanelView?.visibility = if (showResultPanel) android.view.View.VISIBLE else android.view.View.GONE
+                        if (showResultPanel) {
+                            resultPanelExpanded = false
+                            resultPanelView?.layoutParams = resultPanelView?.layoutParams?.apply { height = dp(42) }
+                            resultScroll.visibility = android.view.View.GONE
+                            resultHeading.visibility = android.view.View.GONE
+                        }
+                        view.performClick()
+                    } else {
+                        val lp = engineCard.layoutParams as android.widget.FrameLayout.LayoutParams
+                        val maxLeft = (chartStage.width - engineCard.width).coerceAtLeast(1)
+                        val maxTop = (chartStage.height - engineCard.height).coerceAtLeast(1)
+                        enginePositionPrefs.edit()
+                            .putFloat("engine_card_x", lp.leftMargin.toFloat() / maxLeft)
+                            .putFloat("engine_card_y", lp.topMargin.toFloat() / maxTop)
+                            .apply()
+                    }
+                    titleDragging = false
+                    true
+                }
+                android.view.MotionEvent.ACTION_CANCEL -> {
+                    titleDragging = false
+                    true
+                }
+                else -> true
+            }
+        }
+        panelVisibilityButton = engineTitle
 
         // Activity Engine transparan berada di atas MainActivity, sehingga sentuhan tidak
         // otomatis menembus ke navigasi di belakangnya. Pasang hit-area transparan tepat
@@ -437,6 +778,62 @@ class EngineAnalysisActivity : Activity() {
         setContentView(screen)
     }
 
+    /**
+     * Engine is a transparent Activity over the Stockity WebView. Forward normal chart
+     * gestures to that same WebView; keep only the cyan frame's bottom resize handle local.
+     */
+    private var forwardingChartTouch = false
+    private var resizingScanFrameTouch = false
+
+    override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
+        val stage = chartStageView
+        if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
+            forwardingChartTouch = false
+            resizingScanFrameTouch = false
+            if (stage != null && stage.isShown) {
+                val stageLocation = IntArray(2)
+                stage.getLocationOnScreen(stageLocation)
+                val localX = event.rawX - stageLocation[0]
+                val localY = event.rawY - stageLocation[1]
+                val insideChart = localX >= 0f && localX <= stage.width &&
+                    localY >= 0f && localY <= stage.height
+                if (insideChart) {
+                    fun hit(view: android.view.View?): Boolean {
+                        if (view == null || view.visibility != android.view.View.VISIBLE) return false
+                        val location = IntArray(2)
+                        view.getLocationOnScreen(location)
+                        return event.rawX >= location[0] && event.rawX <= location[0] + view.width &&
+                            event.rawY >= location[1] && event.rawY <= location[1] + view.height
+                    }
+                    if (hit(scanButton) || hit(panelVisibilityButton) || hit(resultPanelView)) {
+                        return super.dispatchTouchEvent(event)
+                    }
+                    val bottom = stage.height * (0.5f + scanBoxOffsetYFraction + scanBoxHeightFraction / 2f)
+                    resizingScanFrameTouch =
+                        kotlin.math.abs(localX - stage.width / 2f) <= dp(38) &&
+                        localY >= bottom - dp(38) && localY <= bottom + dp(38)
+                    if (!resizingScanFrameTouch) {
+                        forwardingChartTouch = MainActivity.dispatchTouchToStockityWebView(event, window.decorView)
+                        if (forwardingChartTouch) return true
+                    }
+                }
+            }
+        } else if (forwardingChartTouch) {
+            val handled = MainActivity.dispatchTouchToStockityWebView(event, window.decorView)
+            if (event.actionMasked == android.view.MotionEvent.ACTION_UP ||
+                event.actionMasked == android.view.MotionEvent.ACTION_CANCEL) {
+                forwardingChartTouch = false
+            }
+            return handled
+        } else if (resizingScanFrameTouch) {
+            if (event.actionMasked == android.view.MotionEvent.ACTION_UP ||
+                event.actionMasked == android.view.MotionEvent.ACTION_CANCEL) {
+                resizingScanFrameTouch = false
+            }
+        }
+        return super.dispatchTouchEvent(event)
+    }
+
     override fun onStart() {
         super.onStart()
         val saved = getSharedPreferences("engine_market_state", MODE_PRIVATE)
@@ -457,7 +854,13 @@ class EngineAnalysisActivity : Activity() {
 
     private fun runIndependentScan() {
         if (busy) return
+        if (AdaptiveFactorWeights.hasPending(prefs)) {
+            android.widget.Toast.makeText(this, "Catat hasil WIN/LOSS/BATAL scan Engine terakhir terlebih dahulu.", android.widget.Toast.LENGTH_LONG).show()
+            return
+        }
         busy = true
+        scanButton.text = "SCANNING..."
+        scanShimmer.start()
         scanVisualState = "scanning"
         scanVisualSignal = "WAIT"
         scanAnimationPhase = 0f
@@ -537,7 +940,8 @@ class EngineAnalysisActivity : Activity() {
             val analysis = EngineMarketAnalysis.evaluate(
                 factorCandles, timer != null, timer ?: "",
                 EngineMarketAnalysis.Config(temporaryMinAgeSeconds = 45, candlePeriodSeconds = 60,
-                    phoneCandleAgeSeconds = age, minimumCandles = 16)
+                    phoneCandleAgeSeconds = age, minimumCandles = 16,
+                    sidewaysFilterEnabled = prefs.getBoolean("engine_sideways_filter_enabled", true))
             )
             val stage5b = Stage5BAnalysis.evaluate(factorCandles, analysis.atr,
                 analysis.temporaryDecision.contains("ikut"))
@@ -573,16 +977,13 @@ class EngineAnalysisActivity : Activity() {
                 "Candlestick" to candle.strength,
                 "Bollinger + EMA" to bollinger.strength
             )
-            // Empat faktor opsional yang sama dengan daftar 10 faktor Panel Internal.
-            // Hanya ditambahkan ke laporan; keputusan Engine tetap memakai enam faktor inti di atas.
+            // Empat indikator tambahan dihitung dari candle yang sama dan ikut voting Engine.
             val optionalFactorReadings = OptionalFactorAnalysis.evaluate(factorCandles)
             val displayedStrengths = linkedMapOf<String, Double>().apply {
                 putAll(strengths)
                 optionalFactorReadings.forEach { (name, reading) -> put(name, reading.strength) }
             }
-            // Bollinger(20) baru ikut voting setelah tersedia 20 candle valid.
-            val selected = listOf("Trend", "Price Action", "Support / Resistance", "Momentum", "Candlestick") +
-                if (factorCandles.size >= 20) listOf("Bollinger + EMA") else emptyList()
+            // Seluruh sepuluh faktor ikut voting; bila data indikator belum cukup, strength netral.
             val directionDiff = strengths.map { (name, value) ->
                 val internal = internalStrengths[name] ?: 0.0
                 "$name Engine=${if (value > 0) "BUY" else if (value < 0) "SELL" else "NETRAL"} / Internal=${if (internal > 0) "BUY" else if (internal < 0) "SELL" else "NETRAL"}" +
@@ -596,10 +997,14 @@ class EngineAnalysisActivity : Activity() {
                 append("Candlestick: pola=${candle.diagnostics["pattern"]}; konteks=${candle.diagnostics["context"]}; body/avg=${candle.diagnostics["bodyToAverage"]}; wick atas/bawah=${candle.diagnostics["upperWickToAverage"]}/${candle.diagnostics["lowerWickToAverage"]}; candle=${candle.diagnostics["candleCount"]}; ${candle.label}\n")
                 append("Bollinger+EMA: mid=$bbMiddle; upper=$bbUpper; lower=$bbLower; %B=$bbPercentB; bandwidth=${bollinger.diagnostics["bandwidth"]}; EMA21=${bollinger.diagnostics["ema21"]}; candle=${bollinger.diagnostics["candleCount"]}; ${bollinger.label}; ${bollinger.detail}\n")
             }
-            var decision = Stage6Engine.evaluateSelected(strengths, selected, analysis.filterPassed,
-                (60 - age).coerceIn(0, 59), Stage6Engine.DEFAULT_SCORE_DIFFERENCE_POINTS,
-                Stage6Engine.MIN_BUY_SECONDS)
+            val minimumScoreDifference = prefs.getInt("minimum_score_difference_points",
+                Stage6Engine.DEFAULT_SCORE_DIFFERENCE_POINTS).coerceIn(1, 50)
+            var decision = AdaptiveFactorWeights.evaluate(displayedStrengths, analysis.filterPassed,
+                (60 - age).coerceIn(0, 59), minimumScoreDifference,
+                Stage6Engine.MIN_BUY_SECONDS, prefs)
             if (market == "--" || payout == "--") decision = decision.copy(signal = "WAIT", waitReason = "Market/payout belum terbaca")
+            AdaptiveFactorWeights.savePending(prefs, decision.signal, displayedStrengths)
+            outcomeRow.visibility = if (AdaptiveFactorWeights.hasPending(prefs)) android.view.View.VISIBLE else android.view.View.GONE
             val completedVisualState = if (decision.signal == "BUY" || decision.signal == "SELL") "signal" else "neutral"
             if (scanAnimationProgress >= 1f || scanVisualState == "scan_waiting") {
                 scanVisualState = completedVisualState
@@ -617,6 +1022,10 @@ class EngineAnalysisActivity : Activity() {
                 append("HASIL: ${decision.signal}\n")
                 append("Market: $market  |  Payout: $payout\n")
                 append("Score: ${"%.3f".format(Locale.US, decision.score)}  |  BUY ${"%.1f".format(Locale.US, decision.buy)}%  |  SELL ${"%.1f".format(Locale.US, decision.sell)}%\n")
+                val trainingSamples = AdaptiveFactorWeights.sampleCount(prefs)
+                append("Model 10 faktor • sampel Engine: $trainingSamples • ${if (trainingSamples < 20) "bobot awal seimbang" else "bobot adaptif aktif"}\n")
+                append("BOBOT AKTIF\n")
+                decision.factorWeights.forEach { (name, weight) -> append("$name: ${"%.1f".format(Locale.US, weight)}%\n") }
                 append("Candle Engine: ${engineDetection.candles.size} | Detektor Internal: ${internalDetection.candles.size} | dipakai: ${if (detection === internalDetection) "Internal fallback" else "Engine"}\n")
                 append("Valid untuk faktor: ${factorCandles.size}\n")
                 append("Capture: ${bitmap.width}x${bitmap.height} | piksel candle warna: $vividPixels (hijau $greenPixels / merah $redPixels)\n")
@@ -633,7 +1042,7 @@ class EngineAnalysisActivity : Activity() {
                 optionalFactorReadings.forEach { (name, reading) ->
                     append("$name: ${reading.detail}\n")
                 }
-                append("\nCATATAN: 4 faktor indikator tambahan ditampilkan sebagai informasi. Keputusan sinyal Engine tetap memakai enam faktor inti.\n")
+                append("\nCATATAN: seluruh 10 faktor ikut voting. Bobot adaptif dilatih hanya dari hasil Engine yang dikonfirmasi WIN/LOSS; BATAL dan riwayat lama tanpa snapshot faktor tidak dipakai.\n")
                 append("SILANG-PERIKSA ARAH ENGINE vs INTERNAL\n$directionDiff\n")
                 append("\n${detection.validationLog()}")
             }
@@ -670,9 +1079,20 @@ private fun renderProfessionalReport(raw: String) {
         resultDetailView.visibility = android.view.View.GONE
         return
     }
+    val factorNamesForSummary = listOf(
+        "Trend", "Price Action", "Support / Resistance", "Momentum", "Candlestick",
+        "Bollinger + EMA", "RSI (14)", "MACD (12,26,9)", "Stochastic (14,3,3)", "ADX (14)"
+    )
+    // Bobot faktor tetap dibaca untuk kolom tabel, tetapi daftar bobot terpisah disembunyikan.
     val summaryLines = raw.substring(0, headingAt).lines()
         .map { it.trim() }
-        .filter { it.isNotBlank() && !it.startsWith("HASIL ANALISIS") }
+        .filter { line ->
+            line.isNotBlank() &&
+                !line.startsWith("HASIL ANALISIS") &&
+                !line.startsWith("Model 10 faktor") &&
+                !line.startsWith("BOBOT AKTIF") &&
+                factorNamesForSummary.none { line.startsWith("$it:") }
+        }
     summaryLines.forEach { line ->
         val splitAt = line.indexOf(':')
         val label = if (splitAt > 0) line.substring(0, splitAt).trim() else "INFO"
@@ -709,6 +1129,14 @@ private fun renderProfessionalReport(raw: String) {
             val value = line.substringAfter(":").trim().toDoubleOrNull() ?: return@mapNotNull null
             name to value
         }.toMap()
+    // Bobot berasal langsung dari bobot adaptif yang sama dengan keputusan Engine.
+    val factorWeights = raw.substring(0, headingAt).lines().mapNotNull { line ->
+        val trimmed = line.trim()
+        val name = names.firstOrNull { trimmed.startsWith("$it:") } ?: return@mapNotNull null
+        val weight = trimmed.substringAfter(":").trim().removeSuffix("%").toDoubleOrNull()
+            ?: return@mapNotNull null
+        name to weight
+    }.toMap()
     val cyan = Color.rgb(45, 205, 220)
     val green = Color.rgb(65, 220, 145)
     val red = Color.rgb(255, 105, 105)
@@ -718,12 +1146,13 @@ private fun renderProfessionalReport(raw: String) {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(7), dp(9), dp(7), dp(9))
         }
-    fun addRow(label: String, value: String, direction: String, color: Int, header: Boolean = false) {
+    fun addRow(label: String, weight: String, value: String, direction: String, color: Int, header: Boolean = false) {
         val row = android.widget.TableRow(this@EngineAnalysisActivity).apply {
             setBackgroundColor(if (header) 0xff1b3045.toInt() else 0xff142438.toInt())
-            addView(cell(label, if (header) cyan else Color.WHITE, header), android.widget.TableRow.LayoutParams(0, -2, 1.55f))
-            addView(cell(value, if (header) cyan else color, true), android.widget.TableRow.LayoutParams(0, -2, 0.75f))
-            addView(cell(direction, if (header) cyan else color, true), android.widget.TableRow.LayoutParams(0, -2, 1.0f))
+            addView(cell(label, if (header) cyan else Color.WHITE, header), android.widget.TableRow.LayoutParams(0, -2, 1.45f))
+            addView(cell(weight, if (header) cyan else Color.rgb(115, 205, 220), true), android.widget.TableRow.LayoutParams(0, -2, 0.62f))
+            addView(cell(value, if (header) cyan else color, true), android.widget.TableRow.LayoutParams(0, -2, 0.68f))
+            addView(cell(direction, if (header) cyan else color, true), android.widget.TableRow.LayoutParams(0, -2, 0.95f))
         }
         row.showDividers = LinearLayout.SHOW_DIVIDER_MIDDLE
         row.dividerDrawable = android.graphics.drawable.ColorDrawable(0xff38536a.toInt())
@@ -731,7 +1160,7 @@ private fun renderProfessionalReport(raw: String) {
             bottomMargin = dp(1)
         })
     }
-    addRow("FAKTOR", "NILAI", "ARAH", cyan, true)
+    addRow("FAKTOR", "BOBOT", "NILAI", "ARAH", cyan, true)
     names.forEach { name ->
         val value = factorValues[name] ?: return@forEach
         val direction = when {
@@ -744,7 +1173,8 @@ private fun renderProfessionalReport(raw: String) {
             "BEARISH" -> red
             else -> muted
         }
-        addRow(name, "%+.3f".format(Locale.US, value), direction, color)
+        val weight = factorWeights[name]?.let { "%.1f%%".format(Locale.US, it) } ?: "--"
+        addRow(name, weight, "%+.3f".format(Locale.US, value), direction, color)
     }
     resultView.text = heading
     summaryTable.visibility = android.view.View.VISIBLE
@@ -777,7 +1207,11 @@ private fun renderProfessionalReport(raw: String) {
         frame.diagnosticSnapshot.ifBlank { "WebView attached=${frame.webViewAttached}, visible=${frame.webViewVisible}, ukuran=${frame.webViewWidth}x${frame.webViewHeight}" }
 
     private fun saveCapture(bitmap: Bitmap): Uri? {
-        if (Build.VERSION.SDK_INT < 29) return null
+        if (!prefs.getBoolean("engine_save_screenshots_enabled", false)) return null
+        if (Build.VERSION.SDK_INT < 29) {
+            handler.post { status.text = "Penyimpanan screenshot memerlukan Android 10 atau lebih baru" }
+            return null
+        }
         return try {
             val name = "engine_capture_${System.currentTimeMillis()}.png"
             val values = ContentValues().apply {
@@ -791,6 +1225,68 @@ private fun renderProfessionalReport(raw: String) {
             contentResolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
             uri
         } catch (_: Exception) { null }
+    }
+
+    private fun openScreenshotZoom() {
+        val source = capturePreview.drawable ?: return
+        val dialog = android.app.Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
+        val root = android.widget.FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        val image = ImageView(this).apply {
+            setImageDrawable(source)
+            scaleType = ImageView.ScaleType.MATRIX
+            contentDescription = "Screenshot Engine, cubit untuk memperbesar dan geser untuk melihat detail"
+        }
+        val matrix = android.graphics.Matrix()
+        val values = FloatArray(9)
+        var lastX = 0f
+        var lastY = 0f
+        var dragging = false
+        val detector = android.view.ScaleGestureDetector(this, object : android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            override fun onScale(detector: android.view.ScaleGestureDetector): Boolean {
+                matrix.postScale(detector.scaleFactor, detector.scaleFactor, detector.focusX, detector.focusY)
+                image.imageMatrix = matrix
+                return true
+            }
+        })
+        image.setOnTouchListener { _, event ->
+            detector.onTouchEvent(event)
+            when (event.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> { lastX = event.x; lastY = event.y; dragging = true }
+                android.view.MotionEvent.ACTION_MOVE -> if (dragging && !detector.isInProgress && event.pointerCount == 1) {
+                    matrix.postTranslate(event.x - lastX, event.y - lastY)
+                    image.imageMatrix = matrix
+                    lastX = event.x; lastY = event.y
+                }
+                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> dragging = false
+            }
+            true
+        }
+        root.addView(image, android.widget.FrameLayout.LayoutParams(-1, -1))
+        val close = Button(this).apply {
+            text = "✕"
+            textSize = 20f
+            setTextColor(Color.WHITE)
+            setBackgroundColor(0x990d1b2a.toInt())
+            setOnClickListener { dialog.dismiss() }
+        }
+        root.addView(close, android.widget.FrameLayout.LayoutParams(dp(52), dp(52), Gravity.TOP or Gravity.END).apply {
+            topMargin = dp(18); marginEnd = dp(16)
+        })
+        dialog.setContentView(root)
+        dialog.window?.setBackgroundDrawableResource(android.R.color.black)
+        dialog.show()
+        dialog.window?.setLayout(-1, -1)
+        image.post {
+            val drawable = image.drawable ?: return@post
+            val vw = image.width.toFloat(); val vh = image.height.toFloat()
+            if (vw <= 0f || vh <= 0f || drawable.intrinsicWidth <= 0 || drawable.intrinsicHeight <= 0) return@post
+            val fit = minOf(vw / drawable.intrinsicWidth, vh / drawable.intrinsicHeight)
+            val left = (vw - drawable.intrinsicWidth * fit) / 2f
+            val top = (vh - drawable.intrinsicHeight * fit) / 2f
+            matrix.setScale(fit, fit)
+            matrix.postTranslate(left, top)
+            image.imageMatrix = matrix
+        }
     }
 
     private fun showCaptureThumbnail(bitmap: Bitmap) {
@@ -811,6 +1307,8 @@ private fun renderProfessionalReport(raw: String) {
                 handler.removeCallbacks(scanAnimationTick)
                 if (scanVisualState == "scanning" || scanVisualState == "scan_waiting") scanVisualState = "idle"
                 scanButton.isEnabled = true
+                scanButton.text = "◎\nSCAN\nENGINE"
+                scanShimmer.stop()
             } else {
                 // Pertahankan animasi sampai garis selesai turun, lalu tampilkan sinyal.
                 busy = true
@@ -822,6 +1320,51 @@ private fun renderProfessionalReport(raw: String) {
     }
 
 
+    private inner class ScanButtonShimmerDrawable : Drawable() {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private var phase = 0f
+        private var animator: ValueAnimator? = null
+
+        fun start() {
+            if (animator?.isStarted == true) return
+            animator = ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 1050L
+                repeatCount = ValueAnimator.INFINITE
+                interpolator = LinearInterpolator()
+                addUpdateListener {
+                    phase = it.animatedValue as Float
+                    invalidateSelf()
+                }
+                start()
+            }
+        }
+
+        fun stop() {
+            animator?.cancel()
+            animator = null
+            phase = 0f
+            invalidateSelf()
+        }
+
+        override fun draw(canvas: Canvas) {
+            val b = bounds
+            if (b.isEmpty) return
+            val center = b.left + (b.width() + dp(90)) * phase - dp(45)
+            paint.shader = LinearGradient(
+                center - dp(42).toFloat(), 0f, center + dp(42).toFloat(), 0f,
+                intArrayOf(Color.TRANSPARENT, 0x66FFFFFF, Color.TRANSPARENT),
+                floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP
+            )
+            canvas.drawRoundRect(RectF(b), dp(12).toFloat(), dp(12).toFloat(), paint)
+            paint.shader = null
+        }
+
+        override fun setAlpha(alpha: Int) { paint.alpha = alpha; invalidateSelf() }
+        override fun setColorFilter(colorFilter: ColorFilter?) { paint.colorFilter = colorFilter; invalidateSelf() }
+        @Suppress("DEPRECATION")
+        override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+    }
+
     private fun text(value: String, size: Int, color: Int, bold: Boolean = false) = TextView(this).apply {
         text = value; textSize = size.toFloat(); setTextColor(color)
         if (bold) typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
@@ -830,6 +1373,7 @@ private fun renderProfessionalReport(raw: String) {
     private fun dp(value: Int) = (value * resources.displayMetrics.density + 0.5f).toInt()
     override fun onDestroy() {
         handler.removeCallbacks(scanAnimationTick)
+        scanShimmer.stop()
         try { recognizer.close() } catch (_: Exception) {}
         super.onDestroy()
     }

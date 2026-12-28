@@ -38,6 +38,7 @@ import android.webkit.WebViewClient
 import android.os.Parcel
 import android.util.Base64
 import java.io.File
+import java.lang.ref.WeakReference
 
 
 private class DashboardNavIcon(context: Context, private val iconType: Int) : View(context) {
@@ -412,6 +413,7 @@ class MainActivity : Activity() {
         scroll.addView(body)
         val webView = createPersistentStockityWebView()
         stockityWebView = webView
+        activeStockityTouchTarget = WeakReference(webView)
         val browserHost = FrameLayout(this).apply {
             setBackgroundColor(Color.rgb(8, 13, 22))
             addView(webView, FrameLayout.LayoutParams(-1, -1))
@@ -841,8 +843,10 @@ class MainActivity : Activity() {
         InternalWebViewCapture.detach(this)
         EngineWebViewCapture.detach(this)
         stockityWebViewReader.close()
-        stockityWebView?.apply { stopLoading(); removeAllViews(); destroy() }
+        val destroyedWebView = stockityWebView
+        destroyedWebView?.apply { stopLoading(); removeAllViews(); destroy() }
         stockityWebView = null
+        if (activeStockityTouchTarget?.get() === destroyedWebView) activeStockityTouchTarget = null
         super.onDestroy()
     }
 
@@ -1060,6 +1064,24 @@ class MainActivity : Activity() {
     private fun dp(value: Int) = (value * resources.displayMetrics.density + 0.5f).toInt()
 
     companion object {
+        @Volatile private var activeStockityTouchTarget: WeakReference<WebView>? = null
+
+        /** Forward chart gestures from the transparent Engine activity to the existing Stockity WebView. */
+        fun dispatchTouchToStockityWebView(event: MotionEvent, sourceView: View): Boolean {
+            val target = activeStockityTouchTarget?.get() ?: return false
+            if (!target.isAttachedToWindow || !target.isShown) return false
+            val sourceLocation = IntArray(2)
+            val targetLocation = IntArray(2)
+            sourceView.getLocationOnScreen(sourceLocation)
+            target.getLocationOnScreen(targetLocation)
+            val forwarded = MotionEvent.obtain(event)
+            forwarded.offsetLocation(
+                (sourceLocation[0] - targetLocation[0]).toFloat(),
+                (sourceLocation[1] - targetLocation[1]).toFloat()
+            )
+            return try { target.dispatchTouchEvent(forwarded) } finally { forwarded.recycle() }
+        }
+
         const val ACTION_ENGINE_NAVIGATE = "com.trades84.botstockity.ENGINE_NAVIGATE"
         const val EXTRA_ENGINE_PAGE = "engine_navigation_page"
         const val ACTION_ENGINE_CAPTURE_REQUEST = "com.trades84.botstockity.ENGINE_CAPTURE_REQUEST"

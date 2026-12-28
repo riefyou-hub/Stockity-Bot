@@ -20,9 +20,9 @@ object Stage6Engine {
     val WEIGHTS = listOf(25.0, 20.0, 15.0, 15.0, 15.0, 10.0)
     const val BUY_THRESHOLD = 0.15
     const val SELL_THRESHOLD = -0.15
-    const val DEFAULT_SCORE_DIFFERENCE_POINTS = 15
+    const val DEFAULT_SCORE_DIFFERENCE_POINTS = 10
     const val MIN_ALIGNED_FACTORS = 4
-    const val MIN_BUY_SECONDS = 10
+    const val MIN_BUY_SECONDS = 1
     const val NEUTRAL_EPSILON = 1e-12
 
     fun evaluate(
