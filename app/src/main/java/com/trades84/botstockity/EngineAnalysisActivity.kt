@@ -71,6 +71,7 @@ class EngineAnalysisActivity : Activity() {
     private var chartStageView: android.view.View? = null
     private var resultPanelView: android.view.View? = null
     private var panelVisibilityButton: android.widget.TextView? = null
+    private var marketChipView: android.widget.TextView? = null
     private var scanVisualState = "idle"
     private var scanVisualSignal = "WAIT"
     private var scanAnimationPhase = 0f
@@ -113,6 +114,7 @@ class EngineAnalysisActivity : Activity() {
                 InternalMarketActions.ACTION_MARKET -> {
                     market = intent.getStringExtra("market") ?: market
                     payout = intent.getStringExtra("payout") ?: payout
+                    marketChipView?.text = "‹  ◉  $market $payout%"
                     readerStatus = "Market terbaca melalui " + (intent.getStringExtra("reader_source") ?: "reader")
                     status.text = readerStatus
                 }
@@ -670,6 +672,7 @@ class EngineAnalysisActivity : Activity() {
         chartStage.addView(marketChip, android.widget.FrameLayout.LayoutParams(
             dp(190), dp(40), Gravity.TOP or Gravity.START
         ).apply { topMargin = dp(12); marginStart = dp(12) })
+        marketChipView = marketChip
 
         val engineStatus = text("●  ENGINE ACTIVE", 10, Color.rgb(0, 245, 150), true).apply {
             gravity = Gravity.CENTER
