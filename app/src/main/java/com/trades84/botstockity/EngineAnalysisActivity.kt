@@ -596,7 +596,7 @@ class EngineAnalysisActivity : Activity() {
             resultScroll.visibility = if (resultPanelExpanded) android.view.View.VISIBLE else android.view.View.GONE
             resultHeading.visibility = if (resultPanelExpanded) android.view.View.VISIBLE else android.view.View.GONE
             resultPanel.layoutParams = resultPanel.layoutParams.apply {
-                height = if (resultPanelExpanded) (resources.displayMetrics.heightPixels * 0.42f).toInt() else dp(34)
+                height = if (resultPanelExpanded) ((chartStageView?.height ?: resources.displayMetrics.heightPixels) * 0.42f).toInt() else dp(34)
                 (this as? LinearLayout.LayoutParams)?.weight = 0f
             }
             resultPanel.requestLayout()
@@ -623,9 +623,11 @@ class EngineAnalysisActivity : Activity() {
                 else -> true
             }
         }
-        root.addView(resultPanel, LinearLayout.LayoutParams(-1, dp(42)).apply {
-            topMargin = 0
-            bottomMargin = 0
+        // Panel hasil berada di dalam area chart, bukan di atas kontrol transaksi Stockity.
+        chartStage.addView(resultPanel, android.widget.FrameLayout.LayoutParams(
+            -1, dp(42), Gravity.BOTTOM
+        ).apply {
+            bottomMargin = dp(8)
             marginStart = dp(12)
             marginEnd = dp(12)
         })
@@ -732,7 +734,7 @@ class EngineAnalysisActivity : Activity() {
                         return event.rawX >= location[0] && event.rawX <= location[0] + view.width &&
                             event.rawY >= location[1] && event.rawY <= location[1] + view.height
                     }
-                    if (hit(scanButton) || hit(panelVisibilityButton)) {
+                    if (hit(scanButton) || hit(panelVisibilityButton) || hit(resultPanelView)) {
                         return super.dispatchTouchEvent(event)
                     }
                     val bottom = stage.height * (0.5f + scanBoxOffsetYFraction + scanBoxHeightFraction / 2f)
