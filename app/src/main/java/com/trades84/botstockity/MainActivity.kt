@@ -213,7 +213,20 @@ class MainActivity : Activity() {
         header.addView(label("BOT STOCKITY", 27, cyan))
         statusView = label("●  SIAP DIGUNAKAN", 13, cyan)
         val appVersion = packageManager.getPackageInfo(packageName, 0).versionName ?: "--"
-        header.addView(label("VERSI $appVersion  |  RIEFYOU EDITION", 11, muted))
+        var developerTapCount = 0
+        var developerLastTapAt = 0L
+        val versionLabel = label("VERSI $appVersion  |  RIEFYOU EDITION", 11, muted)
+        versionLabel.setOnClickListener {
+            val now = android.os.SystemClock.elapsedRealtime()
+            developerTapCount = if (now - developerLastTapAt > 2500L) 1 else developerTapCount + 1
+            developerLastTapAt = now
+            if (developerTapCount >= 7) {
+                developerTapCount = 0
+                domDiagnosticSection.visibility = View.VISIBLE
+                android.widget.Toast.makeText(this@MainActivity, "Mode developer DOM aktif", android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
+        header.addView(versionLabel)
         header.addView(label("Developed by RiefYou", 11, cyan))
         homeSections.add(header)
 
@@ -308,6 +321,13 @@ class MainActivity : Activity() {
         val updateSection = sectionBox("PEMBARUAN APLIKASI")
         updateSection.addView(actionButton("CEK PEMBARUAN") { updateManager.checkManually() })
         settingsSections.add(updateSection)
+
+        val domDiagnosticSection = sectionBox("DOM READ-ONLY DIAGNOSTIC")
+        domDiagnosticSection.visibility = View.GONE
+        domDiagnosticSection.addView(label("Hanya membaca elemen DOM. Tidak mengubah nilai, tidak menekan kontrol, dan tidak mengirim order.", 11, muted))
+        domDiagnosticSection.addView(actionButton("AMBIL SNAPSHOT A") { captureDomDiagnosticSnapshot(false) })
+        domDiagnosticSection.addView(actionButton("AMBIL SNAPSHOT B + DIFF") { captureDomDiagnosticSnapshot(true) })
+        settingsSections.add(domDiagnosticSection)
 
         val accessSection = sectionBox("AKSES & IZIN APLIKASI")
         accessSection.addView(actionButton("AKTIFKAN IZIN OVERLAY") {
@@ -612,6 +632,66 @@ class MainActivity : Activity() {
                     .setDuration(320).withEndAction { root.removeView(splash) }.start()
             }, 650)
         }.start()
+    }
+
+    private fun captureDomDiagnosticSnapshot(showDiff: Boolean) {
+        val webView = stockityWebView
+        if (webView == null || !webView.url.orEmpty().contains("stockity", ignoreCase = true)) {
+            android.widget.Toast.makeText(this, "Buka Stockity di tab STOCKITY terlebih dahulu.", android.widget.Toast.LENGTH_LONG).show()
+            return
+        }
+        val prefs = getSharedPreferences("stockity_dom_diagnostic_readonly", MODE_PRIVATE)
+        val script = """
+            (function(){
+              const visible=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!=='hidden'&&s.display!=='none'&&Number(s.opacity)!==0;};
+              const txt=e=>(e.innerText||e.textContent||'').replace(/\\s+/g,' ').trim().slice(0,100);
+              const controls=[...document.querySelectorAll('input,button,select,textarea,[role="button"],[role="spinbutton"],[contenteditable="true"]')].filter(visible).map(e=>{
+                const r=e.getBoundingClientRect(),tag=e.tagName.toLowerCase(),type=(e.getAttribute('type')||'').toLowerCase();
+                const aria=e.getAttribute('aria-label')||'',name=e.getAttribute('name')||'',placeholder=e.getAttribute('placeholder')||'';
+                const labels=[...(e.labels||[])].map(x=>txt(x)).join(' ');
+                const context=[aria,name,placeholder,labels,txt(e)].join(' ');
+                const amountLike=/amount|jumlah|nominal|stake|investment|nilai transaksi/i.test(context);
+                const safeValue=(type==='number'||amountLike)&&type!=='password'?(e.value||''):undefined;
+                const key=[tag,e.id||'',name,aria,placeholder,txt(e)].join('|');
+                return {key,tag,id:e.id||'',className:typeof e.className==='string'?e.className:'',name,type,role:e.getAttribute('role')||'',ariaLabel:aria,placeholder,label:labels,text:txt(e),value:safeValue,disabled:!!e.disabled,readOnly:!!e.readOnly,rect:{x:Math.round(r.x),y:Math.round(r.y),width:Math.round(r.width),height:Math.round(r.height)}};
+              });
+              const frames=[...document.querySelectorAll('iframe')].map(f=>({title:f.title||'',name:f.name||'',srcOrigin:(()=>{try{return new URL(f.src,location.href).origin}catch(_){return 'unavailable'}})()}));
+              let shadowHosts=0;[...document.querySelectorAll('*')].forEach(e=>{if(e.shadowRoot)shadowHosts++});
+              return JSON.stringify({capturedAt:new Date().toISOString(),origin:location.origin,path:location.pathname,title:document.title,readyState:document.readyState,controls,frames,shadowHosts});
+            })()
+        """.trimIndent()
+        webView.evaluateJavascript(script) { raw ->
+            val snapshot = try { org.json.JSONTokener(raw ?: "null").nextValue() as? String } catch (_: Exception) { null }
+            if (snapshot.isNullOrBlank()) {
+                android.widget.Toast.makeText(this, "Snapshot DOM gagal dibaca.", android.widget.Toast.LENGTH_LONG).show()
+                return@evaluateJavascript
+            }
+            if (!showDiff) {
+                prefs.edit().putString("snapshot_A", snapshot).apply()
+                android.widget.Toast.makeText(this, "Snapshot A tersimpan. Sekarang ubah nominal secara manual.", android.widget.Toast.LENGTH_LONG).show()
+                return@evaluateJavascript
+            }
+            val baseline = prefs.getString("snapshot_A", null)
+            if (baseline.isNullOrBlank()) {
+                android.widget.Toast.makeText(this, "Snapshot A belum ada. Ambil Snapshot A dahulu.", android.widget.Toast.LENGTH_LONG).show()
+                return@evaluateJavascript
+            }
+            val report = try {
+                val a=org.json.JSONObject(baseline); val b=org.json.JSONObject(snapshot)
+                val before=a.optJSONArray("controls")?:org.json.JSONArray()
+                val after=b.optJSONArray("controls")?:org.json.JSONArray()
+                val oldMap=mutableMapOf<String,String>(); val newMap=mutableMapOf<String,String>()
+                for(i in 0 until before.length()){val item=before.optJSONObject(i)?:continue;oldMap[item.optString("key")]=item.toString()}
+                for(i in 0 until after.length()){val item=after.optJSONObject(i)?:continue;newMap[item.optString("key")]=item.toString()}
+                val keys=(oldMap.keys+newMap.keys).toSortedSet()
+                val changes=keys.filter{oldMap[it]!=newMap[it]}.map{key->"KEY: "+key+"\nA: "+(oldMap[key] ?: "<absent>")+"\nB: "+(newMap[key] ?: "<absent>")}
+                "DOM READ-ONLY DIFF\nURL: "+b.optString("origin")+b.optString("path")+"\nIFRAMES: "+b.optJSONArray("frames")+"\nSHADOW HOSTS: "+b.optInt("shadowHosts")+"\nCHANGED CONTROLS ("+changes.size+"):\n"+changes.joinToString("\n\n")+"\n\nSNAPSHOT B:\n"+snapshot
+            } catch(e:Exception) { "Diff gagal: "+e.message+"\nSNAPSHOT A:\n"+baseline+"\nSNAPSHOT B:\n"+snapshot }
+            val scroll=ScrollView(this).apply{addView(TextView(this@MainActivity).apply{text=report;textSize=11f;setTextIsSelectable(true);setPadding(dp(14),dp(12),dp(14),dp(12))})}
+            android.app.AlertDialog.Builder(this).setTitle("Diagnostik DOM — read-only").setView(scroll)
+                .setPositiveButton("BAGIKAN"){_,_->startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply{type="text/plain";putExtra(Intent.EXTRA_TEXT,report)},"Kirim diagnostik DOM"))}
+                .setNegativeButton("TUTUP",null).show()
+        }
     }
 
     private fun createPersistentStockityWebView(): WebView {
