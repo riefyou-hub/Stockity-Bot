@@ -295,17 +295,17 @@ class EngineAnalysisActivity : Activity() {
             isAllCaps = false
             gravity = Gravity.CENTER
             setPadding(dp(18), dp(15), dp(18), dp(15))
-            val shape = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+            val buttonGradient = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
                 intArrayOf(Color.rgb(0, 166, 190), Color.rgb(0, 116, 151))).apply {
                 cornerRadius = dp(12).toFloat()
                 setStroke(dp(1), Color.rgb(42, 222, 235))
             }
             val mask = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
+                setShape(GradientDrawable.RECTANGLE)
                 cornerRadius = dp(12).toFloat()
                 setColor(Color.WHITE)
             }
-            background = RippleDrawable(ColorStateList.valueOf(0x66FFFFFF), shape, mask)
+            background = RippleDrawable(ColorStateList.valueOf(0x66FFFFFF), buttonGradient, mask)
             foreground = scanShimmer
             elevation = dp(5).toFloat()
             setOnTouchListener { view, event ->
@@ -1186,10 +1186,7 @@ private fun renderProfessionalReport(raw: String) {
                 intArrayOf(Color.TRANSPARENT, 0x66FFFFFF, Color.TRANSPARENT),
                 floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP
             )
-            val save = canvas.save()
-            canvas.clipRoundRect(RectF(b), dp(12).toFloat(), dp(12).toFloat())
-            canvas.drawRect(b, paint)
-            canvas.restoreToCount(save)
+            canvas.drawRoundRect(RectF(b), dp(12).toFloat(), dp(12).toFloat(), paint)
             paint.shader = null
         }
 
