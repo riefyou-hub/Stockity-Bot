@@ -645,35 +645,106 @@ class EngineAnalysisActivity : Activity() {
             }
             elevation = dp(9).toFloat()
         }
-        val engineTitle = text("▣  ENGINE  ▾", 12, Color.WHITE, true).apply {
+        val engineTitle = text("▣  ENGINE  ▾", 11, Color.WHITE, true).apply {
             gravity = Gravity.CENTER
-            setPadding(0, dp(1), 0, dp(7))
+            setPadding(0, dp(1), 0, dp(4))
             isClickable = true
             isFocusable = true
         }
-        engineCard.addView(engineTitle, LinearLayout.LayoutParams(-1, dp(28)))
-        engineCard.addView(scanButton, LinearLayout.LayoutParams(dp(88), dp(88)).apply {
+        engineCard.addView(engineTitle, LinearLayout.LayoutParams(-1, dp(24)))
+        engineCard.addView(scanButton, LinearLayout.LayoutParams(dp(70), dp(70)).apply {
             gravity = Gravity.CENTER
         })
         chartStage.addView(engineCard, android.widget.FrameLayout.LayoutParams(
-            dp(112), dp(146), Gravity.END or Gravity.CENTER_VERTICAL
+            dp(92), dp(120), Gravity.END or Gravity.CENTER_VERTICAL
         ).apply { marginEnd = dp(12) })
 
-        // Hanya judul ENGINE di atas tombol scan yang menjadi sakelar tampil/sembunyi.
-        engineTitle.setOnClickListener {
-            val expanded = scanButton.visibility != android.view.View.VISIBLE
-            scanButton.visibility = if (expanded) android.view.View.VISIBLE else android.view.View.GONE
-            engineCard.layoutParams = engineCard.layoutParams.apply {
-                height = if (expanded) dp(146) else dp(42)
+        // Simpan posisi panel secara relatif agar tetap berada di dalam chart pada ukuran layar berbeda.
+        val enginePositionPrefs = getSharedPreferences("engine_market_state", MODE_PRIVATE)
+        chartStage.post {
+            val savedX = enginePositionPrefs.getFloat("engine_card_x", -1f)
+            val savedY = enginePositionPrefs.getFloat("engine_card_y", -1f)
+            if (savedX >= 0f && savedY >= 0f) {
+                val lp = engineCard.layoutParams as android.widget.FrameLayout.LayoutParams
+                lp.gravity = Gravity.TOP or Gravity.START
+                lp.leftMargin = (savedX * (chartStage.width - engineCard.width).coerceAtLeast(0)).toInt()
+                lp.topMargin = (savedY * (chartStage.height - engineCard.height).coerceAtLeast(0)).toInt()
+                engineCard.layoutParams = lp
             }
-            engineTitle.text = if (expanded) "▣  ENGINE  ▾" else "▣  ENGINE  ▴"
-            resultPanelView?.visibility = if (expanded) android.view.View.VISIBLE else android.view.View.GONE
-            scanGuideView?.visibility = if (expanded) android.view.View.VISIBLE else android.view.View.GONE
-            resultPanelExpanded = false
-            if (expanded) {
-                resultPanelView?.layoutParams = resultPanelView?.layoutParams?.apply { height = dp(42) }
-                resultScroll.visibility = android.view.View.GONE
-                resultHeading.visibility = android.view.View.GONE
+        }
+
+        // Ketuk judul untuk buka/tutup; geser judul untuk memindahkan kartu Engine.
+        var titleDownX = 0f
+        var titleDownY = 0f
+        var cardStartLeft = 0
+        var cardStartTop = 0
+        var titleDragging = false
+        engineTitle.setOnTouchListener { view, event ->
+            when (event.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    titleDownX = event.rawX
+                    titleDownY = event.rawY
+                    val loc = IntArray(2)
+                    engineCard.getLocationOnScreen(loc)
+                    val stageLoc = IntArray(2)
+                    chartStage.getLocationOnScreen(stageLoc)
+                    cardStartLeft = loc[0] - stageLoc[0]
+                    cardStartTop = loc[1] - stageLoc[1]
+                    titleDragging = false
+                    view.parent?.requestDisallowInterceptTouchEvent(true)
+                    true
+                }
+                android.view.MotionEvent.ACTION_MOVE -> {
+                    val dx = event.rawX - titleDownX
+                    val dy = event.rawY - titleDownY
+                    if (titleDragging || kotlin.math.abs(dx) > dp(6) || kotlin.math.abs(dy) > dp(6)) {
+                        titleDragging = true
+                        val maxLeft = (chartStage.width - engineCard.width).coerceAtLeast(0)
+                        val maxTop = (chartStage.height - engineCard.height).coerceAtLeast(0)
+                        val left = (cardStartLeft + dx.toInt()).coerceIn(0, maxLeft)
+                        val top = (cardStartTop + dy.toInt()).coerceIn(0, maxTop)
+                        val lp = engineCard.layoutParams as android.widget.FrameLayout.LayoutParams
+                        lp.gravity = Gravity.TOP or Gravity.START
+                        lp.leftMargin = left
+                        lp.topMargin = top
+                        engineCard.layoutParams = lp
+                    }
+                    true
+                }
+                android.view.MotionEvent.ACTION_UP -> {
+                    if (!titleDragging) {
+                        val expanded = scanButton.visibility != android.view.View.VISIBLE
+                        scanButton.visibility = if (expanded) android.view.View.VISIBLE else android.view.View.GONE
+                        engineCard.layoutParams = engineCard.layoutParams.apply {
+                            height = if (expanded) dp(120) else dp(36)
+                        }
+                        engineTitle.text = if (expanded) "▣  ENGINE  ▾" else "▣  ENGINE  ▴"
+                        resultPanelView?.visibility = if (expanded) android.view.View.VISIBLE else android.view.View.GONE
+                        scanGuideView?.visibility = if (expanded) android.view.View.VISIBLE else android.view.View.GONE
+                        resultPanelExpanded = false
+                        if (expanded) {
+                            resultPanelView?.layoutParams = resultPanelView?.layoutParams?.apply { height = dp(42) }
+                            resultScroll.visibility = android.view.View.GONE
+                            resultHeading.visibility = android.view.View.GONE
+                        }
+                        view.performClick()
+                    } else {
+                        val lp = engineCard.layoutParams as android.widget.FrameLayout.LayoutParams
+                        val maxLeft = (chartStage.width - engineCard.width).coerceAtLeast(1)
+                        val maxTop = (chartStage.height - engineCard.height).coerceAtLeast(1)
+                        enginePositionPrefs.edit()
+                            .putFloat("engine_card_x", lp.leftMargin.toFloat() / maxLeft)
+                            .putFloat("engine_card_y", lp.topMargin.toFloat() / maxTop)
+                            .apply()
+                    }
+                    titleDragging = false
+                    true
+                }
+                android.view.MotionEvent.ACTION_CANCEL -> {
+                    titleDragging = false
+                    true
+                }
+                else -> true
             }
         }
         panelVisibilityButton = engineTitle
