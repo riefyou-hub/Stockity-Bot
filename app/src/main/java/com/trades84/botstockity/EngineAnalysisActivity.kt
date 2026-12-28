@@ -1282,7 +1282,7 @@ private fun renderProfessionalReport(raw: String) {
                 handler.removeCallbacks(scanAnimationTick)
                 if (scanVisualState == "scanning" || scanVisualState == "scan_waiting") scanVisualState = "idle"
                 scanButton.isEnabled = true
-                scanButton.text = "SCAN ENGINE"
+                scanButton.text = "◎\nSCAN\nENGINE"
                 scanShimmer.stop()
             } else {
                 // Pertahankan animasi sampai garis selesai turun, lalu tampilkan sinyal.
