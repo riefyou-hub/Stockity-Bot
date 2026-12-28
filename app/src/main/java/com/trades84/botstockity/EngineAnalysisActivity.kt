@@ -91,7 +91,7 @@ class EngineAnalysisActivity : Activity() {
                     scanPendingVisualState = null
                     busy = false
                     scanButton.isEnabled = true
-                    scanButton.text = "SCAN ENGINE"
+                    scanButton.text = "◎\nSCAN\nENGINE"
                     scanShimmer.stop()
                 } else {
                     // Garis berhenti di batas bawah sambil menunggu analisis selesai.
@@ -291,22 +291,23 @@ class EngineAnalysisActivity : Activity() {
         })
 
         scanButton = Button(this).apply {
-            text = "SCAN ENGINE"
-            textSize = 16f
-            letterSpacing = 0.055f
+            text = "◎\nSCAN\nENGINE"
+            textSize = 13f
+            letterSpacing = 0.01f
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
             setTextColor(Color.WHITE)
             isAllCaps = false
             gravity = Gravity.CENTER
-            setPadding(dp(18), dp(15), dp(18), dp(15))
+            minWidth = 0
+            minHeight = 0
+            setPadding(dp(4), dp(4), dp(4), dp(4))
             val buttonGradient = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(Color.rgb(0, 166, 190), Color.rgb(0, 116, 151))).apply {
-                cornerRadius = dp(12).toFloat()
-                setStroke(dp(1), Color.rgb(42, 222, 235))
+                intArrayOf(0xff073b48.toInt(), 0xff061d2b.toInt())).apply {
+                setShape(GradientDrawable.OVAL)
+                setStroke(dp(2), Color.rgb(0, 235, 225))
             }
             val mask = GradientDrawable().apply {
-                setShape(GradientDrawable.RECTANGLE)
-                cornerRadius = dp(12).toFloat()
+                setShape(GradientDrawable.OVAL)
                 setColor(Color.WHITE)
             }
             background = RippleDrawable(ColorStateList.valueOf(0x66FFFFFF), buttonGradient, mask)
@@ -632,18 +633,62 @@ class EngineAnalysisActivity : Activity() {
             marginEnd = dp(12)
         })
 
-        // Kontrol Engine mengambang di dalam area chart; area transaksi Stockity di bawah tetap bebas.
-        scanButton.textSize = 13f
-        scanButton.setPadding(dp(10), dp(8), dp(10), dp(8))
-        chartStage.addView(scanButton, android.widget.FrameLayout.LayoutParams(
-            dp(132), dp(52), Gravity.END or Gravity.CENTER_VERTICAL
-        ).apply {
-            marginEnd = dp(12)
+        // Kartu Engine floating mengikuti acuan visual: status aktif, kartu ENGINE, dan tombol scan bulat.
+        val engineCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(8), dp(9), dp(8), dp(10))
+            background = GradientDrawable().apply {
+                setColor(0xee061c2a.toInt())
+                cornerRadius = dp(18).toFloat()
+                setStroke(dp(1), Color.rgb(0, 225, 220))
+            }
+            elevation = dp(9).toFloat()
+        }
+        engineCard.addView(text("▣  ENGINE", 12, Color.WHITE, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(1), 0, dp(7))
+        }, LinearLayout.LayoutParams(-1, dp(28)))
+        engineCard.addView(scanButton, LinearLayout.LayoutParams(dp(88), dp(88)).apply {
+            gravity = Gravity.CENTER
         })
-        val panelToggle = text("ENGINE  ▴", 11, Color.WHITE, true).apply {
+        chartStage.addView(engineCard, android.widget.FrameLayout.LayoutParams(
+            dp(112), dp(146), Gravity.END or Gravity.CENTER_VERTICAL
+        ).apply { marginEnd = dp(12) })
+
+        // Chip market bergaya kaca; sentuhan tetap diteruskan ke selector asli WebView.
+        val marketChip = text("‹  ◉  $market $payout%", 12, Color.WHITE, true).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            background = GradientDrawable().apply {
+                setColor(0xd90a3440.toInt())
+                cornerRadius = dp(22).toFloat()
+                setStroke(dp(1), Color.rgb(0, 205, 205))
+            }
+            elevation = dp(4).toFloat()
+        }
+        chartStage.addView(marketChip, android.widget.FrameLayout.LayoutParams(
+            dp(190), dp(40), Gravity.TOP or Gravity.START
+        ).apply { topMargin = dp(12); marginStart = dp(12) })
+
+        val engineStatus = text("●  ENGINE ACTIVE", 10, Color.rgb(0, 245, 150), true).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            background = GradientDrawable().apply {
+                setColor(0xe808302b.toInt())
+                cornerRadius = dp(18).toFloat()
+                setStroke(dp(1), Color.rgb(0, 210, 135))
+            }
+            elevation = dp(4).toFloat()
+        }
+        chartStage.addView(engineStatus, android.widget.FrameLayout.LayoutParams(
+            -2, dp(32), Gravity.TOP or Gravity.END
+        ).apply { topMargin = dp(12); marginEnd = dp(12) })
+
+        val panelToggle = text("ENGINE  ▾", 11, Color.WHITE, true).apply {
             gravity = Gravity.CENTER
             setPadding(dp(12), dp(9), dp(12), dp(9))
-            background = android.graphics.drawable.GradientDrawable().apply {
+            background = GradientDrawable().apply {
                 setColor(0xee102b38.toInt())
                 cornerRadius = dp(18).toFloat()
                 setStroke(dp(1), Color.rgb(0, 220, 235))
@@ -652,28 +697,26 @@ class EngineAnalysisActivity : Activity() {
             isClickable = true
             isFocusable = true
             setOnClickListener {
-                val panel = resultPanelView ?: return@setOnClickListener
-                val show = panel.visibility != android.view.View.VISIBLE
+                val show = engineCard.visibility != android.view.View.VISIBLE
+                val visibility = if (show) android.view.View.VISIBLE else android.view.View.GONE
+                engineCard.visibility = visibility
+                engineStatus.visibility = visibility
+                marketChip.visibility = visibility
+                resultPanelView?.visibility = visibility
+                scanGuideView?.visibility = visibility
+                resultPanelExpanded = false
                 if (show) {
-                    resultPanelExpanded = false
-                    panel.visibility = android.view.View.VISIBLE
-                    panel.layoutParams = panel.layoutParams.apply { height = dp(42) }
+                    resultPanelView?.layoutParams = resultPanelView?.layoutParams?.apply { height = dp(42) }
                     resultScroll.visibility = android.view.View.GONE
                     resultHeading.visibility = android.view.View.GONE
-                } else {
-                    panel.visibility = android.view.View.GONE
-                    resultPanelExpanded = false
                 }
-                text = if (show) "ENGINE  ▴" else "ENGINE  ▾"
+                text = if (show) "ENGINE  ▾" else "ENGINE  ▴"
             }
         }
         panelVisibilityButton = panelToggle
         chartStage.addView(panelToggle, android.widget.FrameLayout.LayoutParams(
             -2, dp(38), Gravity.TOP or Gravity.END
-        ).apply {
-            topMargin = dp(12)
-            marginEnd = dp(12)
-        })
+        ).apply { topMargin = dp(50); marginEnd = dp(12) })
 
         // Activity Engine transparan berada di atas MainActivity, sehingga sentuhan tidak
         // otomatis menembus ke navigasi di belakangnya. Pasang hit-area transparan tepat
