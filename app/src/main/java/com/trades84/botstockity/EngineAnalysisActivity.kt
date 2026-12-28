@@ -68,6 +68,7 @@ class EngineAnalysisActivity : Activity() {
     private var scanBoxOffsetYFraction = 0f
     private var resultPanelExpanded = false
     private var scanGuideView: android.view.View? = null
+    private var chartStageView: android.view.View? = null
     private var scanVisualState = "idle"
     private var scanVisualSignal = "WAIT"
     private var scanAnimationPhase = 0f
@@ -280,6 +281,7 @@ class EngineAnalysisActivity : Activity() {
             }
         }
         scanGuideView = scanGuide
+        chartStageView = chartStage
         chartStage.addView(scanGuide, android.widget.FrameLayout.LayoutParams(-1, -1))
         root.addView(chartStage, LinearLayout.LayoutParams(-1, 0, 1.0f).apply {
             topMargin = dp(4)
@@ -663,6 +665,32 @@ class EngineAnalysisActivity : Activity() {
             -1, dp(70), Gravity.BOTTOM
         ))
         setContentView(screen)
+    }
+
+    /**
+     * Engine is a transparent Activity over the Stockity WebView. Forward normal chart
+     * gestures to that same WebView; keep only the cyan frame's bottom resize handle local.
+     */
+    override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
+        val stage = chartStageView
+        if (stage != null && stage.isShown) {
+            val stageLocation = IntArray(2)
+            stage.getLocationOnScreen(stageLocation)
+            val localX = event.rawX - stageLocation[0]
+            val localY = event.rawY - stageLocation[1]
+            val insideChart = localX >= 0f && localX <= stage.width &&
+                localY >= 0f && localY <= stage.height
+            if (insideChart) {
+                val bottom = stage.height * (0.5f + scanBoxOffsetYFraction + scanBoxHeightFraction / 2f)
+                val onResizeHandle = event.actionMasked != android.view.MotionEvent.ACTION_CANCEL &&
+                    kotlin.math.abs(localX - stage.width / 2f) <= dp(38) &&
+                    localY >= bottom - dp(38) && localY <= bottom + dp(38)
+                if (!onResizeHandle && MainActivity.dispatchTouchToStockityWebView(event, window.decorView)) {
+                    return true
+                }
+            }
+        }
+        return super.dispatchTouchEvent(event)
     }
 
     override fun onStart() {
