@@ -1207,6 +1207,7 @@ private fun renderProfessionalReport(raw: String) {
     private fun dp(value: Int) = (value * resources.displayMetrics.density + 0.5f).toInt()
     override fun onDestroy() {
         handler.removeCallbacks(scanAnimationTick)
+        scanShimmer.stop()
         try { recognizer.close() } catch (_: Exception) {}
         super.onDestroy()
     }
