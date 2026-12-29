@@ -675,8 +675,12 @@ class EngineAnalysisActivity : Activity() {
                     currentAmountIndex = 0
                     return
                 }
-                currentSequence = values
-                currentAmountIndex = 0
+                // Kembali ke kolom awal hanya jika urutan nominal benar-benar berubah.
+                if (values != currentSequence) {
+                    currentSequence = values
+                    currentAmountIndex = if (prefs.getString("amount_sequence", null) == values.joinToString(","))
+                        prefs.getInt("amount_index", 0) else 0
+                }
             }
             amountColumnRow.removeAllViews()
             if (currentSequence.isEmpty()) return
@@ -693,6 +697,8 @@ class EngineAnalysisActivity : Activity() {
                     setOnClickListener {
                         currentAmountIndex = index
                         rebuildAmountColumns()
+                        prefs.edit().putString("amount_sequence", currentSequence.joinToString(","))
+                            .putInt("amount_index", currentAmountIndex).apply()
                         submitAmount(value)
                     }
                 }
@@ -721,6 +727,8 @@ class EngineAnalysisActivity : Activity() {
                     else -> currentAmountIndex
                 }
                 rebuildAmountColumns()
+                prefs.edit().putString("amount_sequence", currentSequence.joinToString(","))
+                    .putInt("amount_index", currentAmountIndex).apply()
                 submitAmount(currentSequence[currentAmountIndex])
             }
         }
