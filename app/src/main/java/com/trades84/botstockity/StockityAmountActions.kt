@@ -23,6 +23,23 @@ internal object StockityAmountActions {
         return amount
     }
 
+    fun compoundingSequence(base: Long, multiplierText: String, columns: Int, maxAmount: Long): List<Long> {
+        if (base < MIN_AMOUNT || maxAmount < MIN_AMOUNT || base > maxAmount) return emptyList()
+        val multiplier = multiplierText.trim().replace(',', '.').toBigDecimalOrNull() ?: return emptyList()
+        if (multiplier < java.math.BigDecimal.ONE || multiplier > java.math.BigDecimal("100")) return emptyList()
+        if (columns !in 1..20) return emptyList()
+        val values = mutableListOf<Long>()
+        var current = java.math.BigDecimal.valueOf(base)
+        repeat(columns) {
+            val rounded = runCatching { current.setScale(0, java.math.RoundingMode.HALF_UP).longValueExact() }.getOrNull()
+                ?: return values
+            if (rounded > maxAmount || rounded < MIN_AMOUNT) return values
+            values.add(rounded)
+            current = current.multiply(multiplier)
+        }
+        return values
+    }
+
     fun isAllowedTradingUrl(url: String?): Boolean {
         val uri = runCatching { java.net.URI(url ?: return false) }.getOrNull() ?: return false
         return uri.scheme == "https" &&
