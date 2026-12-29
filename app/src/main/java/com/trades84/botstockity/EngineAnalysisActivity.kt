@@ -718,6 +718,7 @@ class EngineAnalysisActivity : Activity() {
                     "KALAH" -> if (currentAmountIndex >= currentSequence.lastIndex) 0 else currentAmountIndex + 1
                     else -> currentAmountIndex
                 }
+                rebuildAmountColumns()
                 submitAmount(currentSequence[currentAmountIndex])
             }
         }
