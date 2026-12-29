@@ -104,6 +104,17 @@ class EngineAnalysisActivity : Activity() {
             handler.postDelayed(this, 16L)
         }
     }
+    private val amountResultReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != StockityAmountActions.ACTION_AMOUNT_RESULT) return
+            val ok = intent.getBooleanExtra(StockityAmountActions.EXTRA_SUCCESS, false)
+            val message = intent.getStringExtra(StockityAmountActions.EXTRA_MESSAGE) ?: "Gagal"
+            amountStatusView?.text = message
+            amountStatusView?.setTextColor(if (ok) Color.rgb(65, 220, 145) else Color.rgb(255, 105, 105))
+        }
+    }
+    private var amountStatusView: TextView? = null
+
     private val scanShimmer = ScanButtonShimmerDrawable()
     private val prefs by lazy { getSharedPreferences("engine_analysis_state", MODE_PRIVATE) }
 
@@ -568,9 +579,83 @@ class EngineAnalysisActivity : Activity() {
         outcomeRow.visibility = if (AdaptiveFactorWeights.hasPending(prefs)) android.view.View.VISIBLE else android.view.View.GONE
 
 
+        val amountControls = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            background = GradientDrawable().apply {
+                setColor(0xff142438.toInt())
+                cornerRadius = dp(10).toFloat()
+                setStroke(dp(1), Color.rgb(44, 76, 101))
+            }
+        }
+        amountControls.addView(text("GANTI NOMINAL • AKUN DEMO", 11, Color.rgb(45, 205, 220), true))
+        val amountFields = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        fun amountEdit(hintText: String, initial: String): android.widget.EditText =
+            android.widget.EditText(this).apply {
+                setText(initial); hint = hintText; textSize = 13f
+                setTextColor(Color.WHITE); setHintTextColor(0xff91a5b8.toInt())
+                gravity = Gravity.CENTER; inputType = android.text.InputType.TYPE_CLASS_NUMBER
+                isSingleLine = true; filters = arrayOf(android.text.InputFilter.LengthFilter(9))
+                setPadding(dp(6), dp(3), dp(6), dp(3))
+                background = GradientDrawable().apply {
+                    setColor(0xff0d1b2a.toInt()); cornerRadius = dp(7).toFloat()
+                    setStroke(dp(1), Color.rgb(44, 190, 205))
+                }
+            }
+        val amountInput = amountEdit("Nominal", "14000")
+        val maxAmountInput = amountEdit("Batas maks", "140000")
+        amountFields.addView(amountInput, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(5) })
+        amountFields.addView(maxAmountInput, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(5) })
+        amountControls.addView(amountFields)
+        amountControls.addView(text("Minimum Rp14.000 • batas maksimum dapat diubah", 9, 0xffaabbd0.toInt()))
+        val amountButtons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        val amountQuickValues = listOf(14_000, 28_000, 42_000, 70_000, 140_000)
+        fun submitAmount(value: Int) {
+            val max = StockityAmountActions.parseDigits(maxAmountInput.text.toString())
+            val validated = StockityAmountActions.validate(value.toString(), max ?: -1L)
+            if (validated == null) {
+                amountStatusView?.text = "Gagal: nominal harus Rp14.000 sampai batas maksimum."
+                amountStatusView?.setTextColor(Color.rgb(255, 105, 105)); return
+            }
+            amountInput.setText(validated.toString())
+            amountStatusView?.text = "Memproses verifikasi nominal..."
+            amountStatusView?.setTextColor(Color.rgb(45, 205, 220))
+            sendBroadcast(Intent(StockityAmountActions.ACTION_SET_AMOUNT).setPackage(packageName)
+                .putExtra(StockityAmountActions.EXTRA_AMOUNT, validated)
+                .putExtra(StockityAmountActions.EXTRA_MAX, max))
+        }
+        amountQuickValues.forEach { value ->
+            val quick = Button(this).apply {
+                text = if (value >= 1000) (value / 1000).toString() + "K" else value.toString()
+                textSize = 10f; isAllCaps = false; setTextColor(Color.WHITE); setPadding(dp(2), 0, dp(2), 0)
+                background = GradientDrawable().apply {
+                    setColor(0xff1b3045.toInt()); cornerRadius = dp(7).toFloat()
+                    setStroke(dp(1), Color.rgb(44, 76, 101))
+                }
+                setOnClickListener { submitAmount(value) }
+            }
+            amountButtons.addView(quick, LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginEnd = dp(3) })
+        }
+        amountControls.addView(amountButtons)
+        val applyAmount = Button(this).apply {
+            text = "TERAPKAN NOMINAL"; textSize = 11f; isAllCaps = false; setTextColor(Color.WHITE)
+            background = GradientDrawable().apply {
+                setColor(0xff07566a.toInt()); cornerRadius = dp(8).toFloat()
+                setStroke(dp(1), Color.rgb(0, 225, 220))
+            }
+            setOnClickListener { submitAmount(amountInput.text.toString().toIntOrNull() ?: -1) }
+        }
+        amountControls.addView(applyAmount, LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(5) })
+        amountStatusView = text("Belum ada perubahan nominal.", 10, 0xffaabbd0.toInt())
+        amountControls.addView(amountStatusView)
+        val amountFilter = IntentFilter(StockityAmountActions.ACTION_AMOUNT_RESULT)
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(amountResultReceiver, amountFilter, RECEIVER_NOT_EXPORTED)
+        else { @Suppress("DEPRECATION") registerReceiver(amountResultReceiver, amountFilter) }
+
         val resultContent = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(capturePreview, LinearLayout.LayoutParams(-1, dp(130)))
+            addView(amountControls, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(4), dp(5), dp(4), dp(7)) })
             addView(resultView, LinearLayout.LayoutParams(-1, -2))
             addView(summaryTable, LinearLayout.LayoutParams(-1, -2))
             addView(scoreSettingRow, LinearLayout.LayoutParams(-1, dp(44)))
@@ -1374,6 +1459,7 @@ private fun renderProfessionalReport(raw: String) {
     override fun onDestroy() {
         handler.removeCallbacks(scanAnimationTick)
         scanShimmer.stop()
+        try { unregisterReceiver(amountResultReceiver) } catch (_: Exception) {}
         try { recognizer.close() } catch (_: Exception) {}
         super.onDestroy()
     }
