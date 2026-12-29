@@ -14,6 +14,16 @@ object AutoOrderDemoTiming {
 
     fun nextCandleStart(nowWall: Long): Long = (nowWall / MINUTE + 1L) * MINUTE
 
+    /** 0 jika sekarang detik ke-45 s.d. 48 (sisa 15 dtk); selain itu jeda ke detik ke-45 berikutnya. */
+    fun millisUntilScan(nowWall: Long): Long {
+        val inCandle = nowWall % MINUTE
+        return when {
+            inCandle in 45_000L..48_000L -> 0L
+            inCandle < 45_000L -> 45_000L - inCandle
+            else -> MINUTE - inCandle + 45_000L
+        }
+    }
+
     fun insideWindow(nowWall: Long, candleStart: Long): Boolean =
         nowWall >= candleStart && nowWall - candleStart <= WINDOW_MILLIS
 

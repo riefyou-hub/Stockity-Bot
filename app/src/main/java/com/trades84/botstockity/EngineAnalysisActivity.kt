@@ -169,7 +169,14 @@ class EngineAnalysisActivity : Activity() {
 
     private fun autoScan() {
         if (!autoSession.active || AdaptiveFactorWeights.hasPending(prefs)) return
-        if (busy) { handler.postDelayed(autoScanTick, 2_000L); return }
+        // Scan hanya saat candle tersisa 15 detik.
+        val wait = AutoOrderDemoTiming.millisUntilScan(System.currentTimeMillis())
+        if (wait > 0L) {
+            handler.removeCallbacks(autoScanTick)
+            handler.postDelayed(autoScanTick, wait)
+            return
+        }
+        if (busy) { handler.postDelayed(autoScanTick, 1_000L); return }
         if (++autoScanAttempts > 30) { autoStop("tidak ada sinyal setelah 30 kali scan"); return }
         AutoOrderDemoClick.arm(true)
         runIndependentScan()
