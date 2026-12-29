@@ -24,7 +24,7 @@ internal object StockityAmountActions {
     }
 
     fun isAllowedPage(url: String?, headerText: String?): Boolean {
-        val uri = runCatching { android.net.Uri.parse(url ?: return false) }.getOrNull() ?: return false
+        val uri = runCatching { java.net.URI(url ?: return false) }.getOrNull() ?: return false
         return uri.scheme == "https" &&
             uri.host == "stockitymob.com" &&
             uri.path == "/trading" &&
