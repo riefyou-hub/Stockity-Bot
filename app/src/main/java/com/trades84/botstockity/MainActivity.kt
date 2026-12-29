@@ -648,20 +648,40 @@ class MainActivity : Activity() {
         val script = """
             (function(){
               const visible=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!=='hidden'&&s.display!=='none'&&Number(s.opacity)!==0;};
-              const txt=e=>(e.innerText||e.textContent||'').replace(/\\s+/g,' ').trim().slice(0,100);
+              const clean=v=>String(v||'').replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/ig,'[EMAIL]').replace(/(?:\\+?\\d[\\d\\s().-]{7,}\\d)/g,'[PHONE]').replace(/\\s+/g,' ').trim().slice(0,100);
+              const txt=e=>clean(e&&(e.innerText||e.textContent));
+              const domPath=e=>{
+                const parts=[];let n=e;
+                while(n&&n.nodeType===1&&n!==document.documentElement){
+                  let index=1, sibling=n;
+                  while((sibling=sibling.previousElementSibling)) if(sibling.tagName===n.tagName) index++;
+                  parts.unshift(n.tagName.toLowerCase()+':nth-of-type('+index+')');
+                  n=n.parentElement;
+                }
+                return parts.join('>');
+              };
+              const parentContext=e=>{
+                const result=[];let p=e.parentElement;
+                for(let depth=1;p&&depth<=3;depth++,p=p.parentElement){
+                  result.push({depth,tag:p.tagName.toLowerCase(),className:clean(typeof p.className==='string'?p.className:''),text:txt(p)});
+                }
+                return result;
+              };
               const controls=[...document.querySelectorAll('input,button,select,textarea,[role="button"],[role="spinbutton"],[contenteditable="true"]')].filter(visible).map(e=>{
                 const r=e.getBoundingClientRect(),tag=e.tagName.toLowerCase(),type=(e.getAttribute('type')||'').toLowerCase();
-                const aria=e.getAttribute('aria-label')||'',name=e.getAttribute('name')||'',placeholder=e.getAttribute('placeholder')||'';
+                const aria=clean(e.getAttribute('aria-label')),name=clean(e.getAttribute('name')),placeholder=clean(e.getAttribute('placeholder'));
                 const labels=[...(e.labels||[])].map(x=>txt(x)).join(' ');
-                const context=[e.id||'',typeof e.className==='string'?e.className:'',aria,name,placeholder,labels,txt(e)].join(' ');
-                const amountLike=/amount|jumlah|nominal|stake|investment|nilai transaksi/i.test(context);
-                const safeValue=amountLike&&type!=='password'?(e.value||''):undefined;
-                const key=[tag,e.id||'',name,aria,placeholder,txt(e)].join('|');
-                return {key,tag,id:e.id||'',className:typeof e.className==='string'?e.className:'',name,type,role:e.getAttribute('role')||'',ariaLabel:aria,placeholder,label:labels,text:txt(e),value:safeValue,disabled:!!e.disabled,readOnly:!!e.readOnly,rect:{x:Math.round(r.x),y:Math.round(r.y),width:Math.round(r.width),height:Math.round(r.height)}};
+                const className=typeof e.className==='string'?e.className:'';
+                const context=[e.id||'',className,aria,name,placeholder,labels,txt(e),parentContext(e).map(p=>p.className+' '+p.text).join(' ')].join(' ');
+                const targetAmountInput=tag==='input'&&className.split(/\\s+/).includes('input-controls_input-lower__2ePca');
+                const amountLike=targetAmountInput||/amount|jumlah|nominal|stake|investment|nilai transaksi/i.test(context);
+                const rawValue=(e.value!==undefined?String(e.value):'');
+                const safeValue=amountLike&&type!=='password'&&type!=='email'&&!/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/i.test(rawValue)&&!/(?:\\+?\\d[\\d\\s().-]{7,}\\d)/.test(rawValue)?rawValue:undefined;
+                return {key:domPath(e),domPath:domPath(e),tag,id:clean(e.id),className:clean(className),name,type,role:clean(e.getAttribute('role')),ariaLabel:aria,placeholder,label:labels,text:txt(e),value:safeValue,parentContext:parentContext(e),disabled:!!e.disabled,readOnly:!!e.readOnly,rect:{x:Math.round(r.x),y:Math.round(r.y),width:Math.round(r.width),height:Math.round(r.height)}};
               });
-              const frames=[...document.querySelectorAll('iframe')].map(f=>({title:f.title||'',name:f.name||'',srcOrigin:(()=>{try{return new URL(f.src,location.href).origin}catch(_){return 'unavailable'}})()}));
+              const frames=[...document.querySelectorAll('iframe')].map(f=>({title:clean(f.title),name:clean(f.name),srcOrigin:(()=>{try{return new URL(f.src,location.href).origin}catch(_){return 'unavailable'}})()}));
               let shadowHosts=0;[...document.querySelectorAll('*')].forEach(e=>{if(e.shadowRoot)shadowHosts++});
-              return JSON.stringify({capturedAt:new Date().toISOString(),origin:location.origin,path:location.pathname,title:document.title,readyState:document.readyState,controls,frames,shadowHosts});
+              return JSON.stringify({capturedAt:new Date().toISOString(),origin:location.origin,path:location.pathname,title:clean(document.title),readyState:document.readyState,controls,frames,shadowHosts});
             })()
         """.trimIndent()
         webView.evaluateJavascript(script) { raw ->
