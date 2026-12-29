@@ -115,6 +115,7 @@ class InternalOverlayService : Service() {
     private val signalProgressViews = mutableMapOf<String, SplitProgressView>()
     private var signalReasonView: TextView? = null
     private var lastStage6Result: Stage6Result? = null
+    private val autoOrderClient by lazy { AutoOrderSimulationClient(this, "INTERNAL") }
     private val payoutReferencePrefs by lazy { getSharedPreferences("internal_panel_stockity_payout_reference", MODE_PRIVATE) }
     private val marketFilterPrefs by lazy { getSharedPreferences("internal_panel_market_filter_settings", MODE_PRIVATE) }
     private val signalScorePrefs by lazy { getSharedPreferences("internal_panel_signal_score_settings", MODE_PRIVATE) }
@@ -531,6 +532,7 @@ class InternalOverlayService : Service() {
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
         loadCumulativeStats()
         restorePendingSignal()
+        autoOrderClient.start()
         val filter = IntentFilter().apply {
             addAction(InternalMarketActions.ACTION_MARKET)
             addAction(InternalMarketActions.ACTION_STATUS)
@@ -3715,6 +3717,7 @@ class InternalOverlayService : Service() {
             pendingManualReady = false
             pendingOutcomeRecorded = false
             persistPendingSignal()
+            autoOrderClient.onSignal(market, result.signal)
         }
     }
 
@@ -4927,6 +4930,7 @@ class InternalOverlayService : Service() {
         if (activeInstance === this) activeInstance = null
         isRunning = false
         try { unregisterReceiver(receiver) } catch (_: Exception) {}
+        autoOrderClient.close()
         panel?.let { old ->
             if (panelAttached) {
                 try { wm.removeViewImmediate(old) } catch (_: Exception) {}

@@ -158,6 +158,9 @@ class MainActivity : Activity() {
     private var dashboardUnclassifiedValue: TextView? = null
     private val dashboardSourcePrefs by lazy { getSharedPreferences("dashboard_signal_stats_settings", MODE_PRIVATE) }
     private var stockityWebView: WebView? = null
+    private val autoOrderResponder by lazy {
+        AutoOrderSimulationResponder(this, AUTO_ORDER_PREFS, LAST_APPLIED_AMOUNT) { stockityWebView }
+    }
     private var bottomNavigation: LinearLayout? = null
     private var stockityNavVisible = true
     private var currentPage = 0
@@ -247,6 +250,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         updateManager = UpdateManager(this)
+        autoOrderResponder.start()
         val amountFilter = IntentFilter(StockityAmountActions.ACTION_SET_AMOUNT)
         if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(amountActionReceiver, amountFilter, RECEIVER_NOT_EXPORTED)
         else { @Suppress("DEPRECATION") registerReceiver(amountActionReceiver, amountFilter) }
@@ -1017,6 +1021,7 @@ class MainActivity : Activity() {
         navigateToPage = null
         try { unregisterReceiver(engineNavigationReceiver) } catch (_: Exception) {}
         try { unregisterReceiver(amountActionReceiver) } catch (_: Exception) {}
+        autoOrderResponder.close()
         stockityReaderHandler.removeCallbacks(stockityReadLoop)
         InternalWebViewCapture.detach(this)
         EngineWebViewCapture.detach(this)

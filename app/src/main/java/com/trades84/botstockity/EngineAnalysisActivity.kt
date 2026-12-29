@@ -59,6 +59,7 @@ class EngineAnalysisActivity : Activity() {
     private var rawDetailsExpanded = false
     private lateinit var scanButton: Button
     private var market = "--"
+    private val autoOrderClient by lazy { AutoOrderSimulationClient(this, "ENGINE") }
     private var payout = "--"
     private var readerStatus = "Menunggu pembacaan market dari Browser Stockity..."
     private var busy = false
@@ -137,6 +138,7 @@ class EngineAnalysisActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        autoOrderClient.start()
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         window.statusBarColor = Color.rgb(10, 17, 29)
         window.navigationBarColor = Color.rgb(10, 17, 29)
@@ -1166,6 +1168,7 @@ class EngineAnalysisActivity : Activity() {
                 Stage6Engine.MIN_BUY_SECONDS, prefs)
             if (market == "--" || payout == "--") decision = decision.copy(signal = "WAIT", waitReason = "Market/payout belum terbaca")
             AdaptiveFactorWeights.savePending(prefs, decision.signal, displayedStrengths)
+            autoOrderClient.onSignal(market, decision.signal)
             outcomeRow.visibility = if (AdaptiveFactorWeights.hasPending(prefs)) android.view.View.VISIBLE else android.view.View.GONE
             val completedVisualState = if (decision.signal == "BUY" || decision.signal == "SELL") "signal" else "neutral"
             if (scanAnimationProgress >= 1f || scanVisualState == "scan_waiting") {
@@ -1534,6 +1537,7 @@ private fun renderProfessionalReport(raw: String) {
     }
     private fun dp(value: Int) = (value * resources.displayMetrics.density + 0.5f).toInt()
     override fun onDestroy() {
+        autoOrderClient.close()
         handler.removeCallbacks(scanAnimationTick)
         scanShimmer.stop()
         try { unregisterReceiver(amountResultReceiver) } catch (_: Exception) {}
