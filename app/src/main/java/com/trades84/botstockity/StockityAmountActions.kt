@@ -33,7 +33,7 @@ internal object StockityAmountActions {
     fun isAllowedAccountHeader(headerText: String?): Boolean {
         val text = headerText ?: return false
         val demo = text.contains("Akun demo", ignoreCase = false)
-        val real = text.contains("Akun real", ignoreCase = false)
+        val real = text.contains("Akun real", ignoreCase = true) || text.contains("Akun riil", ignoreCase = true)
         return demo.xor(real)
     }
 
