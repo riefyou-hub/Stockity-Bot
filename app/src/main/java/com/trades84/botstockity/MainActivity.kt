@@ -450,6 +450,12 @@ class MainActivity : Activity() {
                 .remove(AutoOrderSimulationClient.LOG_KEY).apply()
             refreshSimulationLog()
         })
+        simulationSection.addView(actionButton("REKAM HASIL ORDER") {
+            OrderResultRecorder.start(this, stockityWebView)
+        })
+        simulationSection.addView(actionButton("SALIN REKAMAN HASIL") {
+            OrderResultRecorder.copy(this, stockityWebView)
+        })
         simulationSection.addView(simulationLog)
         refreshSimulationLog()
         settingsSections.add(simulationSection)
