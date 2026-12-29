@@ -27,4 +27,14 @@ class StockityAmountActionsTest {
         assertFalse(StockityAmountActions.isAllowedPage("http://stockitymob.com/trading", "Akun demo"))
         assertFalse(StockityAmountActions.isAllowedPage("https://evil.example/trading", "Akun demo"))
     }
+    @Test fun buildsCompoundingSequenceAndStopsAtMaximum() {
+        assertEquals(listOf(14_000L, 42_000L, 126_000L),
+            StockityAmountActions.compoundingSequence(14_000, "3", 6, 140_000))
+        assertEquals(listOf(14_000L, 35_000L, 87_500L),
+            StockityAmountActions.compoundingSequence(14_000, "2,5", 6, 100_000))
+        assertEquals(listOf(14_000L, 28_000L, 56_000L, 112_000L),
+            StockityAmountActions.compoundingSequence(14_000, "2", 6, 140_000))
+        assertTrue(StockityAmountActions.compoundingSequence(14_000, "0,5", 6, 140_000).isEmpty())
+    }
+
 }
