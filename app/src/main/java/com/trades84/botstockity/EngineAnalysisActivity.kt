@@ -602,8 +602,10 @@ class EngineAnalysisActivity : Activity() {
                     setStroke(dp(1), Color.rgb(44, 190, 205))
                 }
             }
-        val amountInput = amountEdit("Nominal awal", "14000")
-        amountControls.addView(amountInput, LinearLayout.LayoutParams(-1, dp(42)))
+        val sequenceSettings = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val amountInput = amountEdit("Nominal Awal", "14000")
+        val multiplierOptions = listOf("2×", "2,5×", "3×", "3,5×", "4×")
+        val countOptions = listOf("2", "3", "4", "5")
         fun makeAmountSpinner(items: List<String>, initial: Int): android.widget.Spinner {
             val adapter = android.widget.ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, items)
             return android.widget.Spinner(this).apply {
@@ -615,16 +617,21 @@ class EngineAnalysisActivity : Activity() {
                 }
             }
         }
-        val sequenceSettings = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val multiplierOptions = listOf("2×", "2,5×", "3×", "3,5×", "4×")
         val multiplierSpinner = makeAmountSpinner(multiplierOptions, 2)
-        val countOptions = listOf("2", "3", "4", "5")
         val columnCountSpinner = makeAmountSpinner(countOptions, 3)
-        val multiplierBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; addView(text("Pengali", 10, 0xffaabbd0.toInt())); addView(multiplierSpinner, LinearLayout.LayoutParams(-1, dp(42))) }
-        val countBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; addView(text("Jumlah Kolom", 10, 0xffaabbd0.toInt())); addView(columnCountSpinner, LinearLayout.LayoutParams(-1, dp(42))) }
+        fun settingBox(label: String, control: View): LinearLayout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(text(label, 10, 0xffaabbd0.toInt()))
+            addView(control, LinearLayout.LayoutParams(-1, dp(42)))
+        }
+        val nominalBox = settingBox("Nominal Awal", amountInput)
+        val multiplierBox = settingBox("Pengali", multiplierSpinner)
+        val countBox = settingBox("Jumlah Kolom", columnCountSpinner)
+        sequenceSettings.addView(nominalBox, LinearLayout.LayoutParams(0, -2, 1.55f).apply { marginEnd = dp(5) })
         sequenceSettings.addView(multiplierBox, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(5) })
-        sequenceSettings.addView(countBox, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(5) })
+        sequenceSettings.addView(countBox, LinearLayout.LayoutParams(0, -2, 1.05f))
         amountControls.addView(sequenceSettings)
+        amountControls.addView(text("Nominal berantai otomatis sesuai pengali dan jumlah kolom.", 9, 0xffaabbd0.toInt()))
         amountControls.addView(text("Nominal berantai otomatis sesuai pengali dan jumlah kolom.", 9, 0xffaabbd0.toInt()))
         val amountColumnRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(0, dp(4), 0, dp(4)) }
         amountControls.addView(amountColumnRow, LinearLayout.LayoutParams(-1, dp(46)))
