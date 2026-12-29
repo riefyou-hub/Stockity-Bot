@@ -183,6 +183,55 @@ class MainActivity : Activity() {
         }
     }
 
+    private val amountActionReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != StockityAmountActions.ACTION_SET_AMOUNT) return
+            val amount = intent.getLongExtra(StockityAmountActions.EXTRA_AMOUNT, -1L)
+            val maxAmount = intent.getLongExtra(StockityAmountActions.EXTRA_MAX, StockityAmountActions.DEFAULT_MAX_AMOUNT.toLong())
+            val webView = stockityWebView
+            if (amount < StockityAmountActions.MIN_AMOUNT || amount > maxAmount ||
+                !StockityAmountActions.isAllowedPage(webView?.url, "Akun demo")) {
+                sendAmountResult(false, "Ditolak: halaman bukan Akun demo /trading atau nominal di luar batas.")
+                return
+            }
+            val script = """
+                (function(target){
+                  const url=new URL(location.href);
+                  const header=(document.body&&document.body.innerText)||'';
+                  if(url.origin!=='https://stockitymob.com'||url.pathname!=='/trading'||!header.includes('Akun demo'))
+                    return JSON.stringify({ok:false,reason:'guard'});
+                  const nodes=document.querySelectorAll('way-input-controls.amount input');
+                  if(nodes.length!==1) return JSON.stringify({ok:false,reason:'selector-count-'+nodes.length});
+                  const input=nodes[0];
+                  if(!(input instanceof HTMLInputElement)) return JSON.stringify({ok:false,reason:'not-input'});
+                  const expected=String(target);
+                  const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;
+                  setter.call(input,'Rp'+expected);
+                  input.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:'Rp'+expected}));
+                  input.dispatchEvent(new Event('change',{bubbles:true}));
+                  input.blur();
+                  setTimeout(()=>{
+                    const actual=String(input.value||'').replace(/\D/g,'');
+                    const ok=actual===expected;
+                    AndroidAmountResult.postMessage(JSON.stringify({ok:ok,actual:actual,expected:expected,reason:ok?'verified':'mismatch'}));
+                  },350);
+                  return JSON.stringify({ok:true,reason:'pending'});
+                })(TARGET_VALUE)
+            """.trimIndent().replace("TARGET_VALUE", amount.toString())
+            webView?.evaluateJavascript(script) { raw ->
+                if (raw == null || raw.contains("selector-count") || raw.contains("guard") || raw.contains("not-input")) {
+                    sendAmountResult(false, "Gagal: selector nominal tidak ditemukan tepat satu atau halaman tidak memenuhi syarat.")
+                }
+            } ?: sendAmountResult(false, "Gagal: WebView tidak tersedia.")
+        }
+    }
+
+    private fun sendAmountResult(success: Boolean, message: String) {
+        sendBroadcast(Intent(StockityAmountActions.ACTION_AMOUNT_RESULT).setPackage(packageName)
+            .putExtra(StockityAmountActions.EXTRA_SUCCESS, success)
+            .putExtra(StockityAmountActions.EXTRA_MESSAGE, message))
+    }
+
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == StockityAccessibilityService.ACTION_STATUS) {
@@ -194,6 +243,9 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         updateManager = UpdateManager(this)
+        val amountFilter = IntentFilter(StockityAmountActions.ACTION_SET_AMOUNT)
+        if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(amountActionReceiver, amountFilter, RECEIVER_NOT_EXPORTED)
+        else { @Suppress("DEPRECATION") registerReceiver(amountActionReceiver, amountFilter) }
         val scroll = ScrollView(this).apply {
             isFillViewport = true
             setBackgroundColor(bg)
@@ -721,6 +773,21 @@ class MainActivity : Activity() {
     private fun createPersistentStockityWebView(): WebView {
         val webView = WebView(this)
         webView.settings.javaScriptEnabled = true
+        webView.addJavascriptInterface(object {
+            @android.webkit.JavascriptInterface
+            fun postMessage(payload: String) {
+                val parsed = runCatching { org.json.JSONObject(payload) }.getOrNull()
+                val success = parsed?.optBoolean("ok", false) == true
+                val actual = parsed?.optString("actual", "") ?: ""
+                val expected = parsed?.optString("expected", "") ?: ""
+                val reason = parsed?.optString("reason", "unknown") ?: "unknown"
+                val verified = success && actual.isNotEmpty() && actual == expected
+                runOnUiThread {
+                    sendAmountResult(verified, if (verified) "Berhasil: nominal terverifikasi Rp$actual." else "Gagal: verifikasi nominal tidak cocok ($reason).")
+                }
+            }
+        }, "AndroidAmountResult")
+
         webView.settings.domStorageEnabled = true
         webView.settings.databaseEnabled = true
         webView.settings.javaScriptCanOpenWindowsAutomatically = false
@@ -941,6 +1008,7 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         navigateToPage = null
         try { unregisterReceiver(engineNavigationReceiver) } catch (_: Exception) {}
+        try { unregisterReceiver(amountActionReceiver) } catch (_: Exception) {}
         stockityReaderHandler.removeCallbacks(stockityReadLoop)
         InternalWebViewCapture.detach(this)
         EngineWebViewCapture.detach(this)
