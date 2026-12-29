@@ -707,8 +707,8 @@ class MainActivity : Activity() {
                 val oldMap=mutableMapOf<String,String>(); val newMap=mutableMapOf<String,String>()
                 for(i in 0 until before.length()){val item=before.optJSONObject(i)?:continue;oldMap[item.optString("key")]=item.toString()}
                 for(i in 0 until after.length()){val item=after.optJSONObject(i)?:continue;newMap[item.optString("key")]=item.toString()}
-                val keys=(oldMap.keys+newMap.keys).toSortedSet()
-                val changes=keys.filter{oldMap[it]!=newMap[it]}.map{key->"KEY: "+key+"\nA: "+(oldMap[key] ?: "<absent>")+"\nB: "+(newMap[key] ?: "<absent>")}
+                val keys=DomDiagnosticDiff.changedKeys(oldMap,newMap)
+                val changes=keys.map{key->"KEY: "+key+"\nA: "+(oldMap[key] ?: "<absent>")+"\nB: "+(newMap[key] ?: "<absent>")}
                 "DOM READ-ONLY DIFF\nURL: "+b.optString("origin")+b.optString("path")+"\nIFRAMES: "+b.optJSONArray("frames")+"\nSHADOW HOSTS: "+b.optInt("shadowHosts")+"\nCHANGED CONTROLS ("+changes.size+"):\n"+changes.joinToString("\n\n")+"\n\nSNAPSHOT B:\n"+snapshot
             } catch(e:Exception) { "Diff gagal: "+e.message+"\nSNAPSHOT A:\n"+baseline+"\nSNAPSHOT B:\n"+snapshot }
             val scroll=ScrollView(this).apply{addView(TextView(this@MainActivity).apply{text=report;textSize=11f;setTextIsSelectable(true);setPadding(dp(14),dp(12),dp(14),dp(12))})}
