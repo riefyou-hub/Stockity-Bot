@@ -112,9 +112,56 @@ class EngineAnalysisActivity : Activity() {
             val message = intent.getStringExtra(StockityAmountActions.EXTRA_MESSAGE) ?: "Gagal"
             amountStatusView?.text = message
             amountStatusView?.setTextColor(if (ok) Color.rgb(65, 220, 145) else Color.rgb(255, 105, 105))
+            if (autoAwaitingAmount) {
+                autoAwaitingAmount = false
+                if (ok) handler.postDelayed(autoScanTick, 2_000L) else autoStop("nominal gagal diterapkan")
+            }
         }
     }
     private var amountStatusView: TextView? = null
+
+    private val autoSession = AutoOrderSession()
+    private var autoButton: Button? = null
+    private var autoAwaitingAmount = false
+    private var autoScanAttempts = 0
+    private val autoScanTick = Runnable { autoScan() }
+
+    private fun autoLabel() {
+        autoButton?.text = if (autoSession.active) "STOP SEMI-OTOMATIS (${autoSession.summary()})"
+            else "MULAI SEMI-OTOMATIS DEMO"
+    }
+
+    private fun autoStop(reason: String) {
+        if (!autoSession.active) return
+        val summary = autoSession.summary()
+        autoSession.stop()
+        autoAwaitingAmount = false
+        handler.removeCallbacks(autoScanTick)
+        AutoOrderDemoClick.listener = null
+        AutoOrderDemoClick.arm(false)
+        AutoOrderDemoClick.log(applicationContext, "SESI", "BERHENTI: $reason | $summary")
+        autoLabel()
+    }
+
+    private fun autoStart() {
+        autoSession.start()
+        autoScanAttempts = 0
+        AutoOrderDemoClick.listener = { clicked ->
+            if (clicked) { autoSession.onClicked(); autoLabel() }
+            else autoStop("klik ditolak atau tidak pasti")
+        }
+        AutoOrderDemoClick.log(applicationContext, "SESI", "MULAI")
+        autoLabel()
+        autoScan()
+    }
+
+    private fun autoScan() {
+        if (!autoSession.active || AdaptiveFactorWeights.hasPending(prefs)) return
+        if (busy) { handler.postDelayed(autoScanTick, 2_000L); return }
+        if (++autoScanAttempts > 30) { autoStop("tidak ada sinyal setelah 30 kali scan"); return }
+        AutoOrderDemoClick.arm(true)
+        runIndependentScan()
+    }
 
     private val scanShimmer = ScanButtonShimmerDrawable()
     private val prefs by lazy { getSharedPreferences("engine_analysis_state", MODE_PRIVATE) }
@@ -559,6 +606,7 @@ class EngineAnalysisActivity : Activity() {
                 setOnClickListener {
                     AdaptiveFactorWeights.recordOutcome(prefs, outcome)
                     if (outcome == "MENANG" || outcome == "KALAH") handleProgressOutcome?.invoke(outcome)
+                    else autoStop("hasil BATAL")
                     val statsKey = when (outcome) {
                         "MENANG" -> "engine_stats_win"
                         "KALAH" -> "engine_stats_loss"
@@ -720,6 +768,16 @@ class EngineAnalysisActivity : Activity() {
             override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: android.view.View?, position: Int, id: Long) { rebuildAmountColumns() }
         }
         handleProgressOutcome = { outcome ->
+            if (autoSession.active) {
+                val reason = if (multiplierSpinner.selectedItemPosition == 0) "pengali OFF"
+                    else autoSession.onOutcome(outcome, currentAmountIndex, currentSequence.lastIndex)
+                if (reason != null) autoStop(reason)
+                else {
+                    autoAwaitingAmount = true
+                    autoScanAttempts = 0
+                    autoLabel()
+                }
+            }
             if (multiplierSpinner.selectedItemPosition != 0 && currentSequence.isNotEmpty()) {
                 currentAmountIndex = when (outcome) {
                     "MENANG" -> 0
@@ -734,6 +792,20 @@ class EngineAnalysisActivity : Activity() {
         }
         amountStatusView = text("Pilih kolom nominal untuk menerapkan ke Stockity.", 10, 0xffaabbd0.toInt())
         amountControls.addView(amountStatusView)
+        autoButton = Button(this).apply {
+            textSize = 10f
+            setOnClickListener {
+                when {
+                    autoSession.active -> autoStop("dihentikan pengguna")
+                    multiplierSpinner.selectedItemPosition == 0 -> android.widget.Toast.makeText(
+                        this@EngineAnalysisActivity, "Pilih pengali terlebih dahulu.",
+                        android.widget.Toast.LENGTH_LONG).show()
+                    else -> autoStart()
+                }
+            }
+        }
+        amountControls.addView(autoButton)
+        autoLabel()
         rebuildAmountColumns()
         val amountFilter = IntentFilter(StockityAmountActions.ACTION_AMOUNT_RESULT)
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(amountResultReceiver, amountFilter, RECEIVER_NOT_EXPORTED)
@@ -1020,6 +1092,7 @@ class EngineAnalysisActivity : Activity() {
     }
 
     override fun onStop() {
+        autoStop("panel Engine ditutup")
         try { unregisterReceiver(marketReceiver) } catch (_: Exception) {}
         super.onStop()
     }
@@ -1490,6 +1563,11 @@ private fun renderProfessionalReport(raw: String) {
             }
             scanGuideView?.invalidate()
             status.text = message
+            // WAIT atau gagal capture: coba lagi nanti selama sesi masih aktif.
+            if (autoSession.active && !autoAwaitingAmount && !AdaptiveFactorWeights.hasPending(prefs)) {
+                handler.removeCallbacks(autoScanTick)
+                handler.postDelayed(autoScanTick, 10_000L)
+            }
         }
     }
 
@@ -1546,6 +1624,7 @@ private fun renderProfessionalReport(raw: String) {
     }
     private fun dp(value: Int) = (value * resources.displayMetrics.density + 0.5f).toInt()
     override fun onDestroy() {
+        autoStop("panel Engine ditutup")
         autoOrderClient.close()
         handler.removeCallbacks(scanAnimationTick)
         scanShimmer.stop()

@@ -29,6 +29,9 @@ internal object AutoOrderDemoClick {
     private var webViewProvider: (() -> WebView?)? = null
     private var scheduled = false
 
+    /** Dipanggil setelah percobaan klik: true hanya jika tombol benar-benar diklik. */
+    var listener: ((Boolean) -> Unit)? = null
+
     /** Hanya di memori: selalu OFF setelah aplikasi dibuka ulang. */
     var armed = false
         private set
@@ -70,6 +73,7 @@ internal object AutoOrderDemoClick {
         scheduled = false
         if (!AutoOrderDemoTiming.insideWindow(System.currentTimeMillis(), candleStart)) {
             log(context, direction, "DITOLAK: TERLAMBAT")
+            listener?.invoke(false)
             return
         }
         val webView = webViewProvider?.invoke()
@@ -79,6 +83,7 @@ internal object AutoOrderDemoClick {
             log(context, direction,
                 if (webView == null) AutoOrderSimulationDecision.WEBVIEW_NOT_READY
                 else AutoOrderSimulationDecision.AMOUNT_NOT_APPLIED)
+            listener?.invoke(false)
             return
         }
         val buttonClass = if (direction == AutoOrderSignal.BUY) "analytics-call" else "analytics-put"
@@ -87,6 +92,7 @@ internal object AutoOrderDemoClick {
             val result = runCatching { JSONTokener(raw).nextValue() as String }.getOrNull()
                 ?: "TIDAK_PASTI: periksa Stockity secara manual"
             log(context, direction, "$amount | $result")
+            listener?.invoke(result.startsWith("TERKLIK"))
         }
     }
 
@@ -121,7 +127,7 @@ internal object AutoOrderDemoClick {
     private fun time(millis: Long) =
         java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date(millis))
 
-    private fun log(context: Context, direction: String, result: String) {
+    fun log(context: Context, direction: String, result: String) {
         val prefs = context.getSharedPreferences(AutoOrderSimulationClient.LOG_PREFS, Context.MODE_PRIVATE)
         val line = "${time(System.currentTimeMillis())} | KLIK-DEMO | $direction | $result"
         prefs.edit().putString(
