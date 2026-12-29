@@ -190,17 +190,19 @@ class MainActivity : Activity() {
             val maxAmount = intent.getLongExtra(StockityAmountActions.EXTRA_MAX, StockityAmountActions.DEFAULT_MAX_AMOUNT.toLong())
             val webView = stockityWebView
             if (amount < StockityAmountActions.MIN_AMOUNT || amount > maxAmount ||
-                !StockityAmountActions.isAllowedPage(webView?.url, "Akun demo")) {
-                sendAmountResult(false, "Ditolak: halaman bukan Akun demo /trading atau nominal di luar batas.")
+                !StockityAmountActions.isAllowedTradingUrl(webView?.url)) {
+                sendAmountResult(false, "Ditolak: halaman bukan /trading atau nominal di luar batas.")
                 return
             }
             val script = """
                 (function(target){
                   const url=new URL(location.href);
                   const headerNodes=[...document.querySelectorAll('header,[class*="header"],[class*="topbar"],[class*="top-bar"]')];
-                  const demoHeader=headerNodes.some(e=>{const r=e.getBoundingClientRect(),cs=getComputedStyle(e);return r.width>0&&r.height>0&&cs.display!=='none'&&cs.visibility!=='hidden'&&(e.innerText||'').includes('Akun demo')});
-                  if(url.origin!=='https://stockitymob.com'||url.pathname!=='/trading'||!demoHeader)
-                    return JSON.stringify({ok:false,reason:'guard'});
+                  const accountHeaders=headerNodes.filter(e=>{const r=e.getBoundingClientRect(),cs=getComputedStyle(e),t=e.innerText||'';return r.width>0&&r.height>0&&cs.display!=='none'&&cs.visibility!=='hidden'&&(/Akun\\s+(demo|real)/.test(t))});
+                  const accountText=accountHeaders.length===1?(accountHeaders[0].innerText||''):'';
+                  const isDemo=accountText.includes('Akun demo'),isReal=accountText.includes('Akun real');
+                  if(url.origin!=='https://stockitymob.com'||url.pathname!=='/trading'||accountHeaders.length!==1||!(isDemo!==isReal))
+                    return JSON.stringify({ok:false,reason:'account-header-uncertain'});
                   const nodes=document.querySelectorAll('way-input-controls.amount input');
                   if(nodes.length!==1) return JSON.stringify({ok:false,reason:'selector-count-'+nodes.length});
                   const input=nodes[0];
@@ -221,7 +223,7 @@ class MainActivity : Activity() {
             """.trimIndent().replace("TARGET_VALUE", amount.toString())
             webView?.evaluateJavascript(script) { raw ->
                 if (raw == null || raw.contains("selector-count") || raw.contains("guard") || raw.contains("not-input")) {
-                    sendAmountResult(false, "Gagal: selector nominal tidak ditemukan tepat satu atau halaman tidak memenuhi syarat.")
+                    sendAmountResult(false, "Gagal: selector nominal tidak tepat satu, akun tidak terdeteksi pasti, atau halaman tidak memenuhi syarat.")
                 }
             } ?: sendAmountResult(false, "Gagal: WebView tidak tersedia.")
         }
