@@ -619,7 +619,7 @@ class EngineAnalysisActivity : Activity() {
         }
         val multiplierSpinner = makeAmountSpinner(multiplierOptions, 2)
         val columnCountSpinner = makeAmountSpinner(countOptions, 3)
-        fun settingBox(label: String, control: View): LinearLayout = LinearLayout(this).apply {
+        fun settingBox(label: String, control: android.view.View): LinearLayout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(text(label, 10, 0xffaabbd0.toInt()))
             addView(control, LinearLayout.LayoutParams(-1, dp(42)))
