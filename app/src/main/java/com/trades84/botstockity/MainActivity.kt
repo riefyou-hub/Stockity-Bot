@@ -252,6 +252,8 @@ class MainActivity : Activity() {
         updateManager = UpdateManager(this)
         if (savedInstanceState == null) AutoOrderSimulationClient.enabled = false
         autoOrderResponder.start()
+        if (savedInstanceState == null) AutoOrderDemoClick.arm(false)
+        AutoOrderDemoClick.attach { stockityWebView }
         val amountFilter = IntentFilter(StockityAmountActions.ACTION_SET_AMOUNT)
         if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(amountActionReceiver, amountFilter, RECEIVER_NOT_EXPORTED)
         else { @Suppress("DEPRECATION") registerReceiver(amountActionReceiver, amountFilter) }
@@ -420,10 +422,13 @@ class MainActivity : Activity() {
         settingsSections.add(soundSection)
 
         val simulationSection = sectionBox("SIMULASI AUTO ORDER (DEMO)")
-        simulationSection.addView(label("Hanya memeriksa dan mencatat. Tidak menekan tombol dan tidak mengirim order.", 11, muted))
+        simulationSection.addView(label("SIMULASI hanya memeriksa dan mencatat. KLIK DEMO menekan tombol satu kali di akun demo, pada awal candle berikutnya.", 11, muted))
         val simulationLog = label("", 11, muted)
         simulationLog.setTextIsSelectable(true)
+        var demoClickToggle: Button? = null
+        fun demoClickText() = if (AutoOrderDemoClick.armed) "KLIK DEMO (1x): ON" else "KLIK DEMO (1x): OFF"
         fun refreshSimulationLog() {
+            demoClickToggle?.text = demoClickText()
             simulationLog.text = getSharedPreferences(AutoOrderSimulationClient.LOG_PREFS, MODE_PRIVATE)
                 .getString(AutoOrderSimulationClient.LOG_KEY, "").orEmpty().ifEmpty { "Belum ada catatan." }
         }
@@ -434,6 +439,11 @@ class MainActivity : Activity() {
             simulationToggle.text = simulationText()
         }
         simulationSection.addView(simulationToggle)
+        demoClickToggle = actionButton(demoClickText()) {
+            AutoOrderDemoClick.arm(!AutoOrderDemoClick.armed)
+            demoClickToggle?.text = demoClickText()
+        }
+        simulationSection.addView(demoClickToggle)
         simulationSection.addView(actionButton("MUAT ULANG LOG") { refreshSimulationLog() })
         simulationSection.addView(actionButton("HAPUS LOG") {
             getSharedPreferences(AutoOrderSimulationClient.LOG_PREFS, MODE_PRIVATE).edit()
@@ -1048,6 +1058,7 @@ class MainActivity : Activity() {
         try { unregisterReceiver(engineNavigationReceiver) } catch (_: Exception) {}
         try { unregisterReceiver(amountActionReceiver) } catch (_: Exception) {}
         autoOrderResponder.close()
+        AutoOrderDemoClick.detach()
         stockityReaderHandler.removeCallbacks(stockityReadLoop)
         InternalWebViewCapture.detach(this)
         EngineWebViewCapture.detach(this)

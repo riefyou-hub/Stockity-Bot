@@ -1,0 +1,133 @@
+package com.trades84.botstockity
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.webkit.WebView
+import org.json.JSONTokener
+
+/** Perhitungan waktu murni untuk klik di awal candle M1 berikutnya. */
+object AutoOrderDemoTiming {
+    private const val MINUTE = 60_000L
+    const val SETTLE_MILLIS = 400L
+    const val WINDOW_MILLIS = 3_000L
+
+    fun nextCandleStart(nowWall: Long): Long = (nowWall / MINUTE + 1L) * MINUTE
+
+    fun insideWindow(nowWall: Long, candleStart: Long): Boolean =
+        nowWall >= candleStart && nowWall - candleStart <= WINDOW_MILLIS
+
+    fun expectedExpiry(candleStart: Long, zone: java.util.TimeZone = java.util.TimeZone.getDefault()): String =
+        java.text.SimpleDateFormat("HH:mm", java.util.Locale.US)
+            .apply { timeZone = zone }
+            .format(java.util.Date(candleStart + MINUTE))
+}
+
+/** KHUSUS AKUN DEMO: paling banyak satu klik per aktivasi, tanpa percobaan ulang. */
+internal object AutoOrderDemoClick {
+    private val handler = Handler(Looper.getMainLooper())
+    private var webViewProvider: (() -> WebView?)? = null
+    private var scheduled = false
+
+    /** Hanya di memori: selalu OFF setelah aplikasi dibuka ulang. */
+    var armed = false
+        private set
+
+    fun attach(provider: () -> WebView?) {
+        webViewProvider = provider
+    }
+
+    fun detach() {
+        arm(false)
+        webViewProvider = null
+    }
+
+    /** Mematikan saklar juga membatalkan klik yang masih terjadwal. */
+    fun arm(value: Boolean) {
+        armed = value
+        if (!value) {
+            handler.removeCallbacksAndMessages(null)
+            scheduled = false
+        }
+    }
+
+    fun onSignal(context: Context, direction: String) {
+        if (!armed || scheduled) return
+        if (direction != AutoOrderSignal.BUY && direction != AutoOrderSignal.SELL) return
+        val app = context.applicationContext
+        val now = System.currentTimeMillis()
+        val start = AutoOrderDemoTiming.nextCandleStart(now)
+        scheduled = true
+        log(app, direction, "DIJADWALKAN " + time(start))
+        handler.postDelayed({ execute(app, direction, start) },
+            start - now + AutoOrderDemoTiming.SETTLE_MILLIS)
+    }
+
+    private fun execute(context: Context, direction: String, candleStart: Long) {
+        if (!armed || !scheduled) return
+        // Aktivasi dipakai SEBELUM apa pun, supaya tidak pernah ada klik kedua.
+        armed = false
+        scheduled = false
+        if (!AutoOrderDemoTiming.insideWindow(System.currentTimeMillis(), candleStart)) {
+            log(context, direction, "DITOLAK: TERLAMBAT")
+            return
+        }
+        val webView = webViewProvider?.invoke()
+        val amount = context.getSharedPreferences("auto_order_simulation", Context.MODE_PRIVATE)
+            .getString("lastAppliedAmount", null)?.filter(Char::isDigit).orEmpty()
+        if (webView == null || amount.isEmpty()) {
+            log(context, direction,
+                if (webView == null) AutoOrderSimulationDecision.WEBVIEW_NOT_READY
+                else AutoOrderSimulationDecision.AMOUNT_NOT_APPLIED)
+            return
+        }
+        val buttonClass = if (direction == AutoOrderSignal.BUY) "analytics-call" else "analytics-put"
+        val expiry = AutoOrderDemoTiming.expectedExpiry(candleStart)
+        webView.evaluateJavascript(script(buttonClass, amount, expiry)) { raw ->
+            val result = runCatching { JSONTokener(raw).nextValue() as String }.getOrNull()
+                ?: "TIDAK_PASTI: periksa Stockity secara manual"
+            log(context, direction, "$amount | $result")
+        }
+    }
+
+    /** Semua pemeriksaan dan klik berada dalam satu eksekusi JavaScript. */
+    private fun script(buttonClass: String, amount: String, expiry: String) = """
+        (function(){
+          if (location.origin !== 'https://stockitymob.com' || location.pathname !== '/trading')
+            return 'DITOLAK: HALAMAN_TIDAK_DIIZINKAN';
+          const head = document.querySelector('platform-layout-header');
+          const text = head ? head.innerText : '';
+          if (!/Akun\s+demo/.test(text) || /Akun\s+(real|riil)/i.test(text))
+            return 'DITOLAK: BUKAN_AKUN_DEMO';
+          const inputs = document.querySelectorAll('way-input-controls.amount input');
+          if (inputs.length !== 1 || inputs[0].value.replace(/\D/g, '') !== '$amount')
+            return 'DITOLAK: NOMINAL_TIDAK_COCOK';
+          const times = document.querySelectorAll('trading-binary-time-input input');
+          if (times.length !== 1) return 'DITOLAK: KOLOM_WAKTU_TIDAK_TEPAT_SATU';
+          if (times[0].value !== '$expiry')
+            return 'DITOLAK: WAKTU ' + times[0].value + ' BUKAN $expiry';
+          const buttons = document.querySelectorAll('trading-buttons vui-button.$buttonClass button');
+          if (buttons.length !== 1) return 'DITOLAK: TOMBOL_TRADING_TIDAK_TEPAT_SATU';
+          const b = buttons[0], host = b.closest('vui-button');
+          if (!b.getClientRects().length || getComputedStyle(b).visibility === 'hidden')
+            return 'DITOLAK: TOMBOL_TRADING_TIDAK_TERLIHAT';
+          if (b.disabled || b.getAttribute('aria-disabled') === 'true' || /disabled/i.test(host.className))
+            return 'DITOLAK: TOMBOL_TRADING_NONAKTIF';
+          b.click();
+          return 'TERKLIK (cek apakah order muncul)';
+        })()
+    """.trimIndent()
+
+    private fun time(millis: Long) =
+        java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date(millis))
+
+    private fun log(context: Context, direction: String, result: String) {
+        val prefs = context.getSharedPreferences(AutoOrderSimulationClient.LOG_PREFS, Context.MODE_PRIVATE)
+        val line = "${time(System.currentTimeMillis())} | KLIK-DEMO | $direction | $result"
+        prefs.edit().putString(
+            AutoOrderSimulationClient.LOG_KEY,
+            prependLogLine(prefs.getString(AutoOrderSimulationClient.LOG_KEY, "").orEmpty(), line)
+        ).apply()
+        android.widget.Toast.makeText(context, line, android.widget.Toast.LENGTH_LONG).show()
+    }
+}

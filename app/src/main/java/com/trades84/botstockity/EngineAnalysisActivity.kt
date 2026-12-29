@@ -1169,6 +1169,7 @@ class EngineAnalysisActivity : Activity() {
             if (market == "--" || payout == "--") decision = decision.copy(signal = "WAIT", waitReason = "Market/payout belum terbaca")
             AdaptiveFactorWeights.savePending(prefs, decision.signal, displayedStrengths)
             autoOrderClient.onSignal(market, decision.signal)
+            AutoOrderDemoClick.onSignal(this, decision.signal)
             outcomeRow.visibility = if (AdaptiveFactorWeights.hasPending(prefs)) android.view.View.VISIBLE else android.view.View.GONE
             val completedVisualState = if (decision.signal == "BUY" || decision.signal == "SELL") "signal" else "neutral"
             if (scanAnimationProgress >= 1f || scanVisualState == "scan_waiting") {
