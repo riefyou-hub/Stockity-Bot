@@ -616,20 +616,6 @@ class EngineAnalysisActivity : Activity() {
         sequenceSettings.addView(columnCountInput, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginStart = dp(5) })
         amountControls.addView(sequenceSettings)
         amountControls.addView(text("Kolom berantai: hasil kolom sebelumnya dikalikan lagi. Maksimum Rp140.000 (dapat diubah).", 9, 0xffaabbd0.toInt()))
-        val multiplierButtons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-        listOf("2", "2.5", "3", "4", "5").forEach { multiplier ->
-            val quick = Button(this).apply {
-                text = multiplier.replace('.', ',') + "×"
-                textSize = 10f; isAllCaps = false; setTextColor(Color.WHITE); setPadding(dp(2), 0, dp(2), 0)
-                background = GradientDrawable().apply {
-                    setColor(0xff1b3045.toInt()); cornerRadius = dp(7).toFloat()
-                    setStroke(dp(1), Color.rgb(44, 76, 101))
-                }
-                setOnClickListener { multiplierInput.setText(multiplier); rebuildAmountColumns() }
-            }
-            multiplierButtons.addView(quick, LinearLayout.LayoutParams(0, dp(34), 1f).apply { marginEnd = dp(3) })
-        }
-        amountControls.addView(multiplierButtons)
         val amountColumns = android.widget.HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = true
             clipToPadding = false
@@ -678,10 +664,29 @@ class EngineAnalysisActivity : Activity() {
                 amountColumnRow.addView(column, LinearLayout.LayoutParams(dp(118), dp(58)).apply { marginEnd = dp(5) })
             }
         }
-        amountInput.addTextChangedListener(SimpleTextWatcher { rebuildAmountColumns() })
-        maxAmountInput.addTextChangedListener(SimpleTextWatcher { rebuildAmountColumns() })
-        multiplierInput.addTextChangedListener(SimpleTextWatcher { rebuildAmountColumns() })
-        columnCountInput.addTextChangedListener(SimpleTextWatcher { rebuildAmountColumns() })
+        val multiplierButtons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        listOf("2", "2.5", "3", "4", "5").forEach { multiplier ->
+            val quick = Button(this).apply {
+                text = multiplier.replace('.', ',') + "×"
+                textSize = 10f; isAllCaps = false; setTextColor(Color.WHITE); setPadding(dp(2), 0, dp(2), 0)
+                background = GradientDrawable().apply {
+                    setColor(0xff1b3045.toInt()); cornerRadius = dp(7).toFloat()
+                    setStroke(dp(1), Color.rgb(44, 76, 101))
+                }
+                setOnClickListener { multiplierInput.setText(multiplier); rebuildAmountColumns() }
+            }
+            multiplierButtons.addView(quick, LinearLayout.LayoutParams(0, dp(34), 1f).apply { marginEnd = dp(3) })
+        }
+        amountControls.addView(multiplierButtons)
+        val sequenceWatcher = object : android.text.TextWatcher {
+            override fun beforeTextChanged(text: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(text: CharSequence?, start: Int, before: Int, count: Int) { rebuildAmountColumns() }
+            override fun afterTextChanged(editable: android.text.Editable?) {}
+        }
+        amountInput.addTextChangedListener(sequenceWatcher)
+        maxAmountInput.addTextChangedListener(sequenceWatcher)
+        multiplierInput.addTextChangedListener(sequenceWatcher)
+        columnCountInput.addTextChangedListener(sequenceWatcher)
         amountStatusView = text("Pilih kolom nominal untuk menerapkan ke Stockity.", 10, 0xffaabbd0.toInt())
         amountControls.addView(amountStatusView)
         rebuildAmountColumns()
