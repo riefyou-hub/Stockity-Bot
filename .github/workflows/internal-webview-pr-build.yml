@@ -52,6 +52,13 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           set -euo pipefail
+          # workflow_dispatch does not provide github.event.before or pull_request.base.sha.
+          # Compare manual runs against the merge-base with main instead of passing an empty revision to git diff.
+          if [[ -z "${BASE_SHA:-}" ]]; then
+            git fetch origin main
+            BASE_SHA="$(git merge-base origin/main HEAD)"
+          fi
+          test -n "$BASE_SHA"
           if [[ "$GITHUB_HEAD_REF" == "feature/vps-signal-panel-ui" || "$GITHUB_HEAD_REF" == "restore/v020-run109-to-v021" || "$GITHUB_REF_NAME" == "feature/vps-signal-panel-ui" || "$GITHUB_HEAD_REF" == "restore/v020-run109-to-v021" ]]; then
             # Manual scan bubble is an INTERNAL-only change; EXTERNAL must remain untouched.
             git diff --exit-code origin/main HEAD -- app/src/main/java/com/trades84/botstockity/OverlayService.kt
