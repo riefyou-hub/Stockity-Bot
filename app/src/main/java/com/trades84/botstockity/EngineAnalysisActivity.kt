@@ -610,20 +610,18 @@ class EngineAnalysisActivity : Activity() {
         val sequenceSettings = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val multiplierInput = amountEdit("Pengali", "3")
         multiplierInput.inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
-        val columnCountInput = amountEdit("Jumlah kolom", "6")
+        val columnCountInput = amountEdit("Jumlah kolom (maks. 5)", "5")
         columnCountInput.inputType = android.text.InputType.TYPE_CLASS_NUMBER
         sequenceSettings.addView(multiplierInput, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(5) })
         sequenceSettings.addView(columnCountInput, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginStart = dp(5) })
         amountControls.addView(sequenceSettings)
         amountControls.addView(text("Kolom berantai: hasil kolom sebelumnya dikalikan lagi. Maksimum Rp140.000 (dapat diubah).", 9, 0xffaabbd0.toInt()))
-        val amountColumns = android.widget.HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = true
-            clipToPadding = false
+        val amountColumnRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
             setPadding(0, dp(4), 0, dp(4))
         }
-        val amountColumnRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        amountColumns.addView(amountColumnRow)
-        amountControls.addView(amountColumns, LinearLayout.LayoutParams(-1, dp(70)))
+        amountControls.addView(amountColumnRow, LinearLayout.LayoutParams(-1, dp(46)))
         fun submitAmount(value: Long) {
             val max = StockityAmountActions.parseDigits(maxAmountInput.text.toString())
             val validated = StockityAmountActions.validate(value.toString(), max ?: -1L)
@@ -638,11 +636,18 @@ class EngineAnalysisActivity : Activity() {
                 .putExtra(StockityAmountActions.EXTRA_AMOUNT, validated)
                 .putExtra(StockityAmountActions.EXTRA_MAX, max))
         }
+        fun compactAmountLabel(value: Long): String {
+            val unit = when { value >= 1_000_000L -> "jt"; value >= 1_000L -> "k"; else -> "" }
+            if (unit.isEmpty()) return value.toString()
+            val divisor = if (unit == "jt") 1_000_000L else 1_000L
+            val scaled = java.math.BigDecimal.valueOf(value).divide(java.math.BigDecimal.valueOf(divisor), 1, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
+            return scaled.replace('.', ',') + unit
+        }
         fun rebuildAmountColumns() {
             amountColumnRow.removeAllViews()
             val base = StockityAmountActions.parseDigits(amountInput.text.toString())
             val max = StockityAmountActions.parseDigits(maxAmountInput.text.toString())
-            val count = columnCountInput.text.toString().toIntOrNull() ?: 0
+            val count = (columnCountInput.text.toString().toIntOrNull() ?: 0).coerceIn(0, 5)
             val values = if (base != null && max != null)
                 StockityAmountActions.compoundingSequence(base, multiplierInput.text.toString(), count, max) else emptyList()
             if (values.isEmpty()) {
@@ -651,7 +656,7 @@ class EngineAnalysisActivity : Activity() {
             }
             values.forEachIndexed { index, value ->
                 val column = Button(this).apply {
-                    text = "KOLOM " + (index + 1) + "\nRp" + java.text.NumberFormat.getIntegerInstance(Locale("id", "ID")).format(value)
+                    text = compactAmountLabel(value)
                     textSize = 10f; isAllCaps = false; setTextColor(Color.WHITE)
                     setPadding(dp(7), dp(2), dp(7), dp(2))
                     background = GradientDrawable().apply {
@@ -661,7 +666,7 @@ class EngineAnalysisActivity : Activity() {
                     }
                     setOnClickListener { submitAmount(value) }
                 }
-                amountColumnRow.addView(column, LinearLayout.LayoutParams(dp(118), dp(58)).apply { marginEnd = dp(5) })
+                amountColumnRow.addView(column, LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginEnd = if (index < values.lastIndex) dp(4) else 0 })
             }
         }
         val multiplierButtons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
