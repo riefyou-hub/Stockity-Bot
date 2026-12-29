@@ -197,8 +197,9 @@ class MainActivity : Activity() {
             val script = """
                 (function(target){
                   const url=new URL(location.href);
-                  const header=(document.body&&document.body.innerText)||'';
-                  if(url.origin!=='https://stockitymob.com'||url.pathname!=='/trading'||!header.includes('Akun demo'))
+                  const headerNodes=[...document.querySelectorAll('header,[class*="header"],[class*="topbar"],[class*="top-bar"]')];
+                  const demoHeader=headerNodes.some(e=>{const r=e.getBoundingClientRect(),cs=getComputedStyle(e);return r.width>0&&r.height>0&&cs.display!=='none'&&cs.visibility!=='hidden'&&(e.innerText||'').includes('Akun demo')});
+                  if(url.origin!=='https://stockitymob.com'||url.pathname!=='/trading'||!demoHeader)
                     return JSON.stringify({ok:false,reason:'guard'});
                   const nodes=document.querySelectorAll('way-input-controls.amount input');
                   if(nodes.length!==1) return JSON.stringify({ok:false,reason:'selector-count-'+nodes.length});
