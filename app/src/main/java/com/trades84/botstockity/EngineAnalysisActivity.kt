@@ -651,7 +651,7 @@ class EngineAnalysisActivity : Activity() {
             }
             values.forEachIndexed { index, value ->
                 val column = Button(this).apply {
-                    text = "KOLOM \${index + 1}\nRp\${String.format(Locale.US, "%,d", value).replace(',', '.')}"
+                    text = "KOLOM " + (index + 1) + "\nRp" + java.text.NumberFormat.getIntegerInstance(Locale("id", "ID")).format(value)
                     textSize = 10f; isAllCaps = false; setTextColor(Color.WHITE)
                     setPadding(dp(7), dp(2), dp(7), dp(2))
                     background = GradientDrawable().apply {
