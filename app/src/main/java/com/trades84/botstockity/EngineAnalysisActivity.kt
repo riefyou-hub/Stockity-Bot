@@ -588,7 +588,7 @@ class EngineAnalysisActivity : Activity() {
                 setStroke(dp(1), Color.rgb(44, 76, 101))
             }
         }
-        amountControls.addView(text("GANTI NOMINAL • AKUN DEMO", 11, Color.rgb(45, 205, 220), true))
+        amountControls.addView(text("GANTI NOMINAL • DEMO / RIIL", 11, Color.rgb(45, 205, 220), true))
         val amountFields = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         fun amountEdit(hintText: String, initial: String): android.widget.EditText =
             android.widget.EditText(this).apply {
@@ -602,15 +602,43 @@ class EngineAnalysisActivity : Activity() {
                     setStroke(dp(1), Color.rgb(44, 190, 205))
                 }
             }
-        val amountInput = amountEdit("Nominal", "14000")
-        val maxAmountInput = amountEdit("Batas maks", "140000")
+        val amountInput = amountEdit("Nominal awal", "14000")
+        val maxAmountInput = amountEdit("Batas maksimum", "140000")
         amountFields.addView(amountInput, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(5) })
         amountFields.addView(maxAmountInput, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(5) })
         amountControls.addView(amountFields)
-        amountControls.addView(text("Minimum Rp14.000 • batas maksimum dapat diubah", 9, 0xffaabbd0.toInt()))
-        val amountButtons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-        val amountQuickValues = listOf(14_000, 28_000, 42_000, 70_000, 140_000)
-        fun submitAmount(value: Int) {
+        val sequenceSettings = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val multiplierInput = amountEdit("Pengali", "3")
+        multiplierInput.inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+        val columnCountInput = amountEdit("Jumlah kolom", "6")
+        columnCountInput.inputType = android.text.InputType.TYPE_CLASS_NUMBER
+        sequenceSettings.addView(multiplierInput, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(5) })
+        sequenceSettings.addView(columnCountInput, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginStart = dp(5) })
+        amountControls.addView(sequenceSettings)
+        amountControls.addView(text("Kolom berantai: hasil kolom sebelumnya dikalikan lagi. Maksimum Rp140.000 (dapat diubah).", 9, 0xffaabbd0.toInt()))
+        val multiplierButtons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        listOf("2", "2.5", "3", "4", "5").forEach { multiplier ->
+            val quick = Button(this).apply {
+                text = multiplier.replace('.', ',') + "×"
+                textSize = 10f; isAllCaps = false; setTextColor(Color.WHITE); setPadding(dp(2), 0, dp(2), 0)
+                background = GradientDrawable().apply {
+                    setColor(0xff1b3045.toInt()); cornerRadius = dp(7).toFloat()
+                    setStroke(dp(1), Color.rgb(44, 76, 101))
+                }
+                setOnClickListener { multiplierInput.setText(multiplier); rebuildAmountColumns() }
+            }
+            multiplierButtons.addView(quick, LinearLayout.LayoutParams(0, dp(34), 1f).apply { marginEnd = dp(3) })
+        }
+        amountControls.addView(multiplierButtons)
+        val amountColumns = android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = true
+            clipToPadding = false
+            setPadding(0, dp(4), 0, dp(4))
+        }
+        val amountColumnRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        amountColumns.addView(amountColumnRow)
+        amountControls.addView(amountColumns, LinearLayout.LayoutParams(-1, dp(70)))
+        fun submitAmount(value: Long) {
             val max = StockityAmountActions.parseDigits(maxAmountInput.text.toString())
             val validated = StockityAmountActions.validate(value.toString(), max ?: -1L)
             if (validated == null) {
@@ -624,30 +652,39 @@ class EngineAnalysisActivity : Activity() {
                 .putExtra(StockityAmountActions.EXTRA_AMOUNT, validated)
                 .putExtra(StockityAmountActions.EXTRA_MAX, max))
         }
-        amountQuickValues.forEach { value ->
-            val quick = Button(this).apply {
-                text = if (value >= 1000) (value / 1000).toString() + "K" else value.toString()
-                textSize = 10f; isAllCaps = false; setTextColor(Color.WHITE); setPadding(dp(2), 0, dp(2), 0)
-                background = GradientDrawable().apply {
-                    setColor(0xff1b3045.toInt()); cornerRadius = dp(7).toFloat()
-                    setStroke(dp(1), Color.rgb(44, 76, 101))
+        fun rebuildAmountColumns() {
+            amountColumnRow.removeAllViews()
+            val base = StockityAmountActions.parseDigits(amountInput.text.toString())
+            val max = StockityAmountActions.parseDigits(maxAmountInput.text.toString())
+            val count = columnCountInput.text.toString().toIntOrNull() ?: 0
+            val values = if (base != null && max != null)
+                StockityAmountActions.compoundingSequence(base, multiplierInput.text.toString(), count, max) else emptyList()
+            if (values.isEmpty()) {
+                amountColumnRow.addView(text("Periksa nominal, pengali, jumlah kolom, dan batas maksimum.", 9, 0xffff8585.toInt()))
+                return
+            }
+            values.forEachIndexed { index, value ->
+                val column = Button(this).apply {
+                    text = "KOLOM \${index + 1}\nRp\${String.format(Locale.US, "%,d", value).replace(',', '.')}"
+                    textSize = 10f; isAllCaps = false; setTextColor(Color.WHITE)
+                    setPadding(dp(7), dp(2), dp(7), dp(2))
+                    background = GradientDrawable().apply {
+                        setColor(if (index == 0) 0xff07566a.toInt() else 0xff1b3045.toInt())
+                        cornerRadius = dp(7).toFloat()
+                        setStroke(dp(1), Color.rgb(0, 205, 210))
+                    }
+                    setOnClickListener { submitAmount(value) }
                 }
-                setOnClickListener { submitAmount(value) }
+                amountColumnRow.addView(column, LinearLayout.LayoutParams(dp(118), dp(58)).apply { marginEnd = dp(5) })
             }
-            amountButtons.addView(quick, LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginEnd = dp(3) })
         }
-        amountControls.addView(amountButtons)
-        val applyAmount = Button(this).apply {
-            text = "TERAPKAN NOMINAL"; textSize = 11f; isAllCaps = false; setTextColor(Color.WHITE)
-            background = GradientDrawable().apply {
-                setColor(0xff07566a.toInt()); cornerRadius = dp(8).toFloat()
-                setStroke(dp(1), Color.rgb(0, 225, 220))
-            }
-            setOnClickListener { submitAmount(amountInput.text.toString().toIntOrNull() ?: -1) }
-        }
-        amountControls.addView(applyAmount, LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(5) })
-        amountStatusView = text("Belum ada perubahan nominal.", 10, 0xffaabbd0.toInt())
+        amountInput.addTextChangedListener(SimpleTextWatcher { rebuildAmountColumns() })
+        maxAmountInput.addTextChangedListener(SimpleTextWatcher { rebuildAmountColumns() })
+        multiplierInput.addTextChangedListener(SimpleTextWatcher { rebuildAmountColumns() })
+        columnCountInput.addTextChangedListener(SimpleTextWatcher { rebuildAmountColumns() })
+        amountStatusView = text("Pilih kolom nominal untuk menerapkan ke Stockity.", 10, 0xffaabbd0.toInt())
         amountControls.addView(amountStatusView)
+        rebuildAmountColumns()
         val amountFilter = IntentFilter(StockityAmountActions.ACTION_AMOUNT_RESULT)
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(amountResultReceiver, amountFilter, RECEIVER_NOT_EXPORTED)
         else { @Suppress("DEPRECATION") registerReceiver(amountResultReceiver, amountFilter) }
