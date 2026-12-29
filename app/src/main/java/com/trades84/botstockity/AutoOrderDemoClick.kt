@@ -32,6 +32,51 @@ internal object AutoOrderDemoClick {
     /** Dipanggil setelah percobaan klik: true hanya jika tombol benar-benar diklik. */
     var listener: ((Boolean) -> Unit)? = null
 
+    /** Jika diisi, hasil order dibaca: "MENANG", "KALAH", atau null bila tidak pasti. */
+    var resultListener: ((String?) -> Unit)? = null
+    private val resultHandler = Handler(Looper.getMainLooper())
+
+    fun cancelResultWatch() {
+        resultHandler.removeCallbacksAndMessages(null)
+    }
+
+    private fun watchResult(context: Context, direction: String, candleStart: Long, stake: Long) {
+        cancelResultWatch()
+        fun finish(outcome: String?, note: String) {
+            log(context, direction, "HASIL: $note")
+            resultListener?.invoke(outcome)
+        }
+        fun poll() {
+            if (resultListener == null) return
+            val webView = webViewProvider?.invoke()
+            if (webView == null || System.currentTimeMillis() > candleStart + 90_000L) {
+                finish(null, "TIDAK_TERBACA, tekan WIN/LOSS manual")
+                return
+            }
+            webView.evaluateJavascript(
+                "(function(){return JSON.stringify((window.__orderResults||[])" +
+                    ".filter(function(r){return r.at>=${candleStart + 50_000L};}));})()"
+            ) { raw ->
+                if (resultListener == null) return@evaluateJavascript
+                val list = runCatching {
+                    org.json.JSONArray(JSONTokener(raw).nextValue() as String)
+                }.getOrNull()
+                if (list == null || list.length() == 0) {
+                    resultHandler.postDelayed({ poll() }, 1_000L)
+                } else {
+                    val item = list.getJSONObject(0)
+                    val single = list.length() == 1 &&
+                        Regex("^\\s*1(?!\\d)").containsMatchIn(item.optString("text"))
+                    val outcome = if (single) AutoOrderResult.interpret(
+                        item.optString("cls"), item.optString("amount"), stake) else null
+                    finish(outcome, outcome ?: "TIDAK_PASTI, tekan WIN/LOSS manual")
+                }
+            }
+        }
+        resultHandler.postDelayed({ poll() },
+            (candleStart + 55_000L - System.currentTimeMillis()).coerceAtLeast(0L))
+    }
+
     /** Hanya di memori: selalu OFF setelah aplikasi dibuka ulang. */
     var armed = false
         private set
@@ -93,6 +138,9 @@ internal object AutoOrderDemoClick {
                 ?: "TIDAK_PASTI: periksa Stockity secara manual"
             log(context, direction, "$amount | $result")
             listener?.invoke(result.startsWith("TERKLIK"))
+            if (result.startsWith("TERKLIK") && resultListener != null) {
+                watchResult(context, direction, candleStart, amount.toLong())
+            }
         }
     }
 
@@ -119,6 +167,24 @@ internal object AutoOrderDemoClick {
             return 'DITOLAK: TOMBOL_TRADING_TIDAK_TERLIHAT';
           if (b.disabled || b.getAttribute('aria-disabled') === 'true' || /disabled/i.test(host.className))
             return 'DITOLAK: TOMBOL_TRADING_NONAKTIF';
+          if (window.__orderObserver) window.__orderObserver.disconnect();
+          window.__orderResults = [];
+          const seen = new WeakSet();
+          document.querySelectorAll('trading-app-option-toast').forEach(t => seen.add(t));
+          window.__orderObserver = new MutationObserver(() => {
+            document.querySelectorAll('trading-app-option-toast').forEach(t => {
+              if (seen.has(t)) return;
+              const anim = t.querySelector('platform-ui-lottie-player');
+              const money = t.querySelector('span.currency');
+              const main = t.querySelector('main');
+              if (!anim || !money || !main || !money.textContent.trim()) return;
+              seen.add(t);
+              window.__orderResults.push({at: Date.now(), cls: anim.getAttribute('class') || '',
+                amount: money.textContent.trim(), text: main.innerText});
+            });
+          });
+          window.__orderObserver.observe(document.body,
+            {childList: true, subtree: true, characterData: true});
           b.click();
           return 'TERKLIK (cek apakah order muncul)';
         })()

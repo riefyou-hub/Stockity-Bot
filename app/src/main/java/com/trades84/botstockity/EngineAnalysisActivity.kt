@@ -122,6 +122,7 @@ class EngineAnalysisActivity : Activity() {
 
     private val autoSession = AutoOrderSession()
     private var autoButton: Button? = null
+    private var autoResultEnabled = false
     private var autoAwaitingAmount = false
     private var autoScanAttempts = 0
     private val autoScanTick = Runnable { autoScan() }
@@ -129,6 +130,7 @@ class EngineAnalysisActivity : Activity() {
     private fun autoLabel() {
         autoButton?.text = if (autoSession.active) "STOP SEMI-OTOMATIS (${autoSession.summary()})"
             else "MULAI SEMI-OTOMATIS DEMO"
+        autoButton?.keepScreenOn = autoSession.active
     }
 
     private fun autoStop(reason: String) {
@@ -138,6 +140,8 @@ class EngineAnalysisActivity : Activity() {
         autoAwaitingAmount = false
         handler.removeCallbacks(autoScanTick)
         AutoOrderDemoClick.listener = null
+        AutoOrderDemoClick.resultListener = null
+        AutoOrderDemoClick.cancelResultWatch()
         AutoOrderDemoClick.arm(false)
         AutoOrderDemoClick.log(applicationContext, "SESI", "BERHENTI: $reason | $summary")
         autoLabel()
@@ -149,6 +153,14 @@ class EngineAnalysisActivity : Activity() {
         AutoOrderDemoClick.listener = { clicked ->
             if (clicked) { autoSession.onClicked(); autoLabel() }
             else autoStop("klik ditolak atau tidak pasti")
+        }
+        AutoOrderDemoClick.resultListener = { outcome ->
+            if (autoSession.active && autoResultEnabled && AdaptiveFactorWeights.hasPending(prefs)) {
+                if (outcome == null) android.widget.Toast.makeText(this,
+                    "Hasil tidak terbaca. Tekan WIN/LOSS manual.", android.widget.Toast.LENGTH_LONG).show()
+                // Memakai tombol yang sama dengan input manual, sehingga alurnya identik.
+                else outcomeRow.getChildAt(if (outcome == "MENANG") 0 else 1).performClick()
+            }
         }
         AutoOrderDemoClick.log(applicationContext, "SESI", "MULAI")
         autoLabel()
@@ -604,6 +616,7 @@ class EngineAnalysisActivity : Activity() {
                 isAllCaps = false
                 setTextColor(Color.WHITE)
                 setOnClickListener {
+                    AutoOrderDemoClick.cancelResultWatch()
                     AdaptiveFactorWeights.recordOutcome(prefs, outcome)
                     if (outcome == "MENANG" || outcome == "KALAH") handleProgressOutcome?.invoke(outcome)
                     else autoStop("hasil BATAL")
@@ -805,6 +818,14 @@ class EngineAnalysisActivity : Activity() {
             }
         }
         amountControls.addView(autoButton)
+        amountControls.addView(Button(this).apply {
+            textSize = 10f
+            text = "HASIL OTOMATIS: OFF"
+            setOnClickListener {
+                autoResultEnabled = !autoResultEnabled
+                text = if (autoResultEnabled) "HASIL OTOMATIS: ON" else "HASIL OTOMATIS: OFF"
+            }
+        })
         autoLabel()
         rebuildAmountColumns()
         val amountFilter = IntentFilter(StockityAmountActions.ACTION_AMOUNT_RESULT)
