@@ -8,6 +8,47 @@ data class AutoOrderSimulationChecks(
     val tradingButtonVisible: Boolean, val tradingButtonEnabled: Boolean
 )
 
+/** Immutable request identity shared by the Activity and overlay service. */
+data class AutoOrderSimulationPendingRequest(
+    val signalId: String,
+    val direction: String,
+    val signalAtMillis: Long,
+    val deadlineAtMillis: Long
+)
+
+/**
+ * Small, deterministic pending-request registry. Android Handler scheduling stays in the
+ * service; this class makes matching, late replies, and timeout decisions unit-testable.
+ */
+class AutoOrderSimulationPendingRequests {
+    private val pending = LinkedHashMap<String, AutoOrderSimulationPendingRequest>()
+
+    fun add(request: AutoOrderSimulationPendingRequest): Boolean {
+        if (request.signalId.isBlank() || pending.containsKey(request.signalId)) return false
+        pending[request.signalId] = request
+        return true
+    }
+
+    fun contains(signalId: String): Boolean = pending.containsKey(signalId)
+
+    fun complete(signalId: String): AutoOrderSimulationPendingRequest? =
+        pending.remove(signalId)
+
+    fun expire(nowMillis: Long): List<AutoOrderSimulationPendingRequest> {
+        val expired = pending.values.filter { nowMillis >= it.deadlineAtMillis }
+        expired.forEach { pending.remove(it.signalId) }
+        return expired
+    }
+
+    fun clear(): List<AutoOrderSimulationPendingRequest> {
+        val remaining = pending.values.toList()
+        pending.clear()
+        return remaining
+    }
+
+    fun size(): Int = pending.size
+}
+
 object AutoOrderSimulationDecision {
     const val OK = "SIMULASI_OK"
     const val WEBVIEW_NOT_READY = "DITOLAK: WEBVIEW_TIDAK_SIAP"
