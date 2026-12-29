@@ -645,7 +645,6 @@ class EngineAnalysisActivity : Activity() {
                 amountStatusView?.text = "Gagal: nominal minimal Rp14.000 atau angka tidak valid."
                 amountStatusView?.setTextColor(Color.rgb(255, 105, 105)); return
             }
-            amountInput.setText(validated.toString())
             amountStatusView?.text = "Memproses verifikasi nominal..."
             amountStatusView?.setTextColor(Color.rgb(45, 205, 220))
             sendBroadcast(Intent(StockityAmountActions.ACTION_SET_AMOUNT).setPackage(packageName)
