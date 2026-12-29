@@ -659,31 +659,42 @@ class EngineAnalysisActivity : Activity() {
             return scaled.replace('.', ',') + unit
         }
         fun rebuildAmountColumns() {
-            amountColumnRow.removeAllViews()
-            val base = StockityAmountActions.parseDigits(amountInput.text.toString())
-            val count = countOptions[columnCountSpinner.selectedItemPosition].toInt()
             val progressiveEnabled = multiplierSpinner.selectedItemPosition != 0
-            val values = if (base == null) emptyList() else if (!progressiveEnabled) listOf(base) else StockityAmountActions.compoundingSequence(base, selectedMultiplier(), count, Long.MAX_VALUE)
-            currentSequence = values
-            currentAmountIndex = 0
-            if (values.isEmpty() || (progressiveEnabled && values.size != count)) {
-                amountColumnRow.addView(text("Nominal awal minimal Rp14.000 dan hasil perkalian harus valid.", 9, 0xffff8585.toInt()))
-                return
+            // OFF hanya mematikan progresi otomatis; kartu terakhir tetap dipertahankan.
+            if (progressiveEnabled || currentSequence.isEmpty()) {
+                val base = StockityAmountActions.parseDigits(amountInput.text.toString())
+                val count = countOptions[columnCountSpinner.selectedItemPosition].toInt()
+                val values = if (base == null) emptyList() else
+                    StockityAmountActions.compoundingSequence(base, selectedMultiplier().let { if (it == "OFF") "3" else it }, count, Long.MAX_VALUE)
+                if (values.isEmpty() || values.size != count) {
+                    amountColumnRow.removeAllViews()
+                    amountColumnRow.addView(text("Nominal awal minimal Rp14.000 dan hasil perkalian harus valid.", 9, 0xffff8585.toInt()))
+                    currentSequence = emptyList()
+                    currentAmountIndex = 0
+                    return
+                }
+                currentSequence = values
+                currentAmountIndex = 0
             }
-            values.forEachIndexed { index, value ->
+            amountColumnRow.removeAllViews()
+            if (currentSequence.isEmpty()) return
+            currentAmountIndex = currentAmountIndex.coerceIn(0, currentSequence.lastIndex)
+            currentSequence.forEachIndexed { index, value ->
                 val column = Button(this).apply {
                     text = compactAmountLabel(value); textSize = 10f; isAllCaps = false; setTextColor(Color.WHITE)
                     setPadding(dp(2), dp(2), dp(2), dp(2))
                     background = GradientDrawable().apply {
-                        setColor(if (index == 0) 0xff07566a.toInt() else 0xff1b3045.toInt())
-                        cornerRadius = dp(7).toFloat(); setStroke(dp(1), Color.rgb(0, 205, 210))
+                        setColor(if (index == currentAmountIndex) 0xff16a34a.toInt() else 0xff1b3045.toInt())
+                        cornerRadius = dp(7).toFloat()
+                        setStroke(dp(1), if (index == currentAmountIndex) 0xff4ade80.toInt() else Color.rgb(0, 205, 210))
                     }
                     setOnClickListener {
                         currentAmountIndex = index
+                        rebuildAmountColumns()
                         submitAmount(value)
                     }
                 }
-                amountColumnRow.addView(column, LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginEnd = if (index < values.lastIndex) dp(4) else 0 })
+                amountColumnRow.addView(column, LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginEnd = if (index < currentSequence.lastIndex) dp(4) else 0 })
             }
         }
         val sequenceWatcher = object : android.text.TextWatcher {
