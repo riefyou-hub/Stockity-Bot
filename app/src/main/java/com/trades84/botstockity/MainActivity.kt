@@ -186,6 +186,7 @@ class MainActivity : Activity() {
     private val amountActionReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action != StockityAmountActions.ACTION_SET_AMOUNT) return
+            getSharedPreferences(AUTO_ORDER_PREFS, MODE_PRIVATE).edit().remove(LAST_APPLIED_AMOUNT).apply()
             val amount = intent.getLongExtra(StockityAmountActions.EXTRA_AMOUNT, -1L)
             val maxAmount = intent.getLongExtra(StockityAmountActions.EXTRA_MAX, StockityAmountActions.DEFAULT_MAX_AMOUNT.toLong())
             val webView = stockityWebView
@@ -786,6 +787,10 @@ class MainActivity : Activity() {
                 val reason = parsed?.optString("reason", "unknown") ?: "unknown"
                 val verified = success && actual.isNotEmpty() && actual == expected
                 runOnUiThread {
+                    if (verified) {
+                        getSharedPreferences(AUTO_ORDER_PREFS, MODE_PRIVATE).edit()
+                            .putString(LAST_APPLIED_AMOUNT, actual).apply()
+                    }
                     sendAmountResult(verified, if (verified) "Berhasil: nominal terverifikasi Rp$actual." else "Gagal: verifikasi nominal tidak cocok ($reason).")
                 }
             }
@@ -1259,6 +1264,8 @@ class MainActivity : Activity() {
         const val EXTRA_ENGINE_PAGE = "engine_navigation_page"
         const val ACTION_ENGINE_CAPTURE_REQUEST = "com.trades84.botstockity.ENGINE_CAPTURE_REQUEST"
         const val EXTRA_ENGINE_CAPTURE_REQUEST_ID = "engine_capture_request_id"
+        private const val AUTO_ORDER_PREFS = "auto_order_simulation"
+        private const val LAST_APPLIED_AMOUNT = "lastAppliedAmount"
         private const val STOCKITY_START_URL = "https://stockity-mr.com/auth?invite_code=8a7c5dcebfbb153fe2789f292b8dccd1#SignUp"
     }
 }
