@@ -250,6 +250,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         updateManager = UpdateManager(this)
+        if (savedInstanceState == null) AutoOrderSimulationClient.enabled = false
         autoOrderResponder.start()
         val amountFilter = IntentFilter(StockityAmountActions.ACTION_SET_AMOUNT)
         if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(amountActionReceiver, amountFilter, RECEIVER_NOT_EXPORTED)
@@ -417,6 +418,31 @@ class MainActivity : Activity() {
         soundToggle.text = if (soundPrefs.getBoolean("signal_sound_enabled", true)) "SUARA SINYAL: ON" else "SUARA SINYAL: OFF"
         soundSection.addView(soundToggle)
         settingsSections.add(soundSection)
+
+        val simulationSection = sectionBox("SIMULASI AUTO ORDER (DEMO)")
+        simulationSection.addView(label("Hanya memeriksa dan mencatat. Tidak menekan tombol dan tidak mengirim order.", 11, muted))
+        val simulationLog = label("", 11, muted)
+        simulationLog.setTextIsSelectable(true)
+        fun refreshSimulationLog() {
+            simulationLog.text = getSharedPreferences(AutoOrderSimulationClient.LOG_PREFS, MODE_PRIVATE)
+                .getString(AutoOrderSimulationClient.LOG_KEY, "").orEmpty().ifEmpty { "Belum ada catatan." }
+        }
+        fun simulationText() = if (AutoOrderSimulationClient.enabled) "SIMULASI: ON" else "SIMULASI: OFF"
+        lateinit var simulationToggle: Button
+        simulationToggle = actionButton(simulationText()) {
+            AutoOrderSimulationClient.enabled = !AutoOrderSimulationClient.enabled
+            simulationToggle.text = simulationText()
+        }
+        simulationSection.addView(simulationToggle)
+        simulationSection.addView(actionButton("MUAT ULANG LOG") { refreshSimulationLog() })
+        simulationSection.addView(actionButton("HAPUS LOG") {
+            getSharedPreferences(AutoOrderSimulationClient.LOG_PREFS, MODE_PRIVATE).edit()
+                .remove(AutoOrderSimulationClient.LOG_KEY).apply()
+            refreshSimulationLog()
+        })
+        simulationSection.addView(simulationLog)
+        refreshSimulationLog()
+        settingsSections.add(simulationSection)
 
         // Migrasi preferensi lama tetap dijalankan agar nilai tersimpan tetap kompatibel
         // dengan pengaturan umur candle/kedaluwarsa pada dialog sinyal INTERNAL dan EKSTERNAL.
