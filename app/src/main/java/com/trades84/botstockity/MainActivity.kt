@@ -198,9 +198,9 @@ class MainActivity : Activity() {
                 (function(target){
                   const url=new URL(location.href);
                   const headerNodes=[...document.querySelectorAll('header,[class*="header"],[class*="topbar"],[class*="top-bar"]')];
-                  const accountHeaders=headerNodes.filter(e=>{const r=e.getBoundingClientRect(),cs=getComputedStyle(e),t=e.innerText||'';return r.width>0&&r.height>0&&cs.display!=='none'&&cs.visibility!=='hidden'&&(/Akun\s+(demo|real)/.test(t))});
+                  const accountHeaders=headerNodes.filter(e=>{const r=e.getBoundingClientRect(),cs=getComputedStyle(e),t=e.innerText||'';return r.width>0&&r.height>0&&cs.display!=='none'&&cs.visibility!=='hidden'&&(/Akun\s+(demo|real|riil)/i.test(t))});
                   const accountText=accountHeaders.length===1?(accountHeaders[0].innerText||''):'';
-                  const isDemo=accountText.includes('Akun demo'),isReal=accountText.includes('Akun real');
+                  const isDemo=/Akun\s+demo/i.test(accountText),isReal=/Akun\s+(real|riil)/i.test(accountText);
                   if(url.origin!=='https://stockitymob.com'||url.pathname!=='/trading'||accountHeaders.length!==1||!(isDemo!==isReal))
                     return JSON.stringify({ok:false,reason:'account-header-uncertain'});
                   const nodes=document.querySelectorAll('way-input-controls.amount input');
