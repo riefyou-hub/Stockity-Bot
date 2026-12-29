@@ -21,4 +21,11 @@ class AutoOrderDemoTimingTest {
         val utc = java.util.TimeZone.getTimeZone("UTC")
         assertEquals("00:03", AutoOrderDemoTiming.expectedExpiry(120_000L, utc))
     }
+
+    @Test fun scanRunsWithFifteenSecondsLeft() {
+        assertEquals(45_000L, AutoOrderDemoTiming.millisUntilScan(60_000L))
+        assertEquals(0L, AutoOrderDemoTiming.millisUntilScan(105_000L))
+        assertEquals(0L, AutoOrderDemoTiming.millisUntilScan(108_000L))
+        assertEquals(56_999L, AutoOrderDemoTiming.millisUntilScan(108_001L))
+    }
 }
