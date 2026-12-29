@@ -542,6 +542,7 @@ class EngineAnalysisActivity : Activity() {
         refreshEngineStats()
 
 
+        var handleProgressOutcome: ((String) -> Unit)? = null
         outcomeRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -555,6 +556,7 @@ class EngineAnalysisActivity : Activity() {
                 setTextColor(Color.WHITE)
                 setOnClickListener {
                     AdaptiveFactorWeights.recordOutcome(prefs, outcome)
+                    if (outcome == "MENANG" || outcome == "KALAH") handleProgressOutcome?.invoke(outcome)
                     val statsKey = when (outcome) {
                         "MENANG" -> "engine_stats_win"
                         "KALAH" -> "engine_stats_loss"
@@ -604,7 +606,7 @@ class EngineAnalysisActivity : Activity() {
             }
         val sequenceSettings = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val amountInput = amountEdit("Nominal Awal", "14000")
-        val multiplierOptions = listOf("2×", "2,5×", "3×", "3,5×", "4×")
+        val multiplierOptions = listOf("OFF", "2×", "2,5×", "3×", "3,5×", "4×")
         val countOptions = listOf("2", "3", "4", "5")
         fun makeAmountSpinner(items: List<String>, initial: Int): android.widget.Spinner {
             val adapter = android.widget.ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, items)
@@ -617,7 +619,7 @@ class EngineAnalysisActivity : Activity() {
                 }
             }
         }
-        val multiplierSpinner = makeAmountSpinner(multiplierOptions, 2)
+        val multiplierSpinner = makeAmountSpinner(multiplierOptions, 3)
         val columnCountSpinner = makeAmountSpinner(countOptions, 3)
         fun settingBox(label: String, control: android.view.View): LinearLayout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -631,11 +633,12 @@ class EngineAnalysisActivity : Activity() {
         sequenceSettings.addView(multiplierBox, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(5) })
         sequenceSettings.addView(countBox, LinearLayout.LayoutParams(0, -2, 1.05f))
         amountControls.addView(sequenceSettings)
-        amountControls.addView(text("Nominal berantai otomatis sesuai pengali dan jumlah kolom.", 9, 0xffaabbd0.toInt()))
-        amountControls.addView(text("Nominal berantai otomatis sesuai pengali dan jumlah kolom.", 9, 0xffaabbd0.toInt()))
+        amountControls.addView(text("OFF: nominal tetap. Pilih pengali untuk mengaktifkan progresif WIN/LOSS.", 9, 0xffaabbd0.toInt()))
         val amountColumnRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(0, dp(4), 0, dp(4)) }
         amountControls.addView(amountColumnRow, LinearLayout.LayoutParams(-1, dp(46)))
         fun selectedMultiplier(): String = multiplierOptions[multiplierSpinner.selectedItemPosition].replace("×", "").replace(",", ".")
+        var currentAmountIndex = 0
+        var currentSequence: List<Long> = emptyList()
         fun submitAmount(value: Long) {
             val validated = StockityAmountActions.validate(value.toString(), Long.MAX_VALUE)
             if (validated == null) {
@@ -660,8 +663,11 @@ class EngineAnalysisActivity : Activity() {
             amountColumnRow.removeAllViews()
             val base = StockityAmountActions.parseDigits(amountInput.text.toString())
             val count = countOptions[columnCountSpinner.selectedItemPosition].toInt()
-            val values = if (base != null) StockityAmountActions.compoundingSequence(base, selectedMultiplier(), count, Long.MAX_VALUE) else emptyList()
-            if (values.size != count) {
+            val progressiveEnabled = multiplierSpinner.selectedItemPosition != 0
+            val values = if (base == null) emptyList() else if (!progressiveEnabled) listOf(base) else StockityAmountActions.compoundingSequence(base, selectedMultiplier(), count, Long.MAX_VALUE)
+            currentSequence = values
+            currentAmountIndex = 0
+            if (values.isEmpty() || (progressiveEnabled && values.size != count)) {
                 amountColumnRow.addView(text("Nominal awal minimal Rp14.000 dan hasil perkalian harus valid.", 9, 0xffff8585.toInt()))
                 return
             }
@@ -673,7 +679,10 @@ class EngineAnalysisActivity : Activity() {
                         setColor(if (index == 0) 0xff07566a.toInt() else 0xff1b3045.toInt())
                         cornerRadius = dp(7).toFloat(); setStroke(dp(1), Color.rgb(0, 205, 210))
                     }
-                    setOnClickListener { submitAmount(value) }
+                    setOnClickListener {
+                        currentAmountIndex = index
+                        submitAmount(value)
+                    }
                 }
                 amountColumnRow.addView(column, LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginEnd = if (index < values.lastIndex) dp(4) else 0 })
             }
@@ -691,6 +700,16 @@ class EngineAnalysisActivity : Activity() {
         columnCountSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
             override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: android.view.View?, position: Int, id: Long) { rebuildAmountColumns() }
+        }
+        handleProgressOutcome = { outcome ->
+            if (multiplierSpinner.selectedItemPosition != 0 && currentSequence.isNotEmpty()) {
+                currentAmountIndex = when (outcome) {
+                    "MENANG" -> 0
+                    "KALAH" -> if (currentAmountIndex >= currentSequence.lastIndex) 0 else currentAmountIndex + 1
+                    else -> currentAmountIndex
+                }
+                submitAmount(currentSequence[currentAmountIndex])
+            }
         }
         amountStatusView = text("Pilih kolom nominal untuk menerapkan ke Stockity.", 10, 0xffaabbd0.toInt())
         amountControls.addView(amountStatusView)
