@@ -23,11 +23,20 @@ internal object StockityAmountActions {
         return amount
     }
 
-    fun isAllowedPage(url: String?, headerText: String?): Boolean {
+    fun isAllowedTradingUrl(url: String?): Boolean {
         val uri = runCatching { java.net.URI(url ?: return false) }.getOrNull() ?: return false
         return uri.scheme == "https" &&
             uri.host == "stockitymob.com" &&
-            uri.path == "/trading" &&
-            headerText?.contains("Akun demo", ignoreCase = false) == true
+            uri.path == "/trading"
     }
+
+    fun isAllowedAccountHeader(headerText: String?): Boolean {
+        val text = headerText ?: return false
+        val demo = text.contains("Akun demo", ignoreCase = false)
+        val real = text.contains("Akun real", ignoreCase = false)
+        return demo.xor(real)
+    }
+
+    fun isAllowedPage(url: String?, headerText: String?): Boolean =
+        isAllowedTradingUrl(url) && isAllowedAccountHeader(headerText)
 }
