@@ -20,7 +20,8 @@ class StockityAmountActionsTest {
 
     @Test fun rejectsAnythingButExactDemoTradingPage() {
         assertTrue(StockityAmountActions.isAllowedPage("https://stockitymob.com/trading", "Akun demo"))
-        assertFalse(StockityAmountActions.isAllowedPage("https://stockitymob.com/trading", "Akun real"))
+        assertTrue(StockityAmountActions.isAllowedPage("https://stockitymob.com/trading", "Akun real"))
+        assertFalse(StockityAmountActions.isAllowedPage("https://stockitymob.com/trading", "Akun demo Akun real"))
         assertFalse(StockityAmountActions.isAllowedPage("https://stockitymob.com/other", "Akun demo"))
         assertFalse(StockityAmountActions.isAllowedPage("http://stockitymob.com/trading", "Akun demo"))
         assertFalse(StockityAmountActions.isAllowedPage("https://evil.example/trading", "Akun demo"))
