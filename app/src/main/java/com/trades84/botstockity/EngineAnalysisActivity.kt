@@ -113,8 +113,19 @@ class EngineAnalysisActivity : Activity() {
             amountStatusView?.text = message
             amountStatusView?.setTextColor(if (ok) Color.rgb(65, 220, 145) else Color.rgb(255, 105, 105))
             if (autoAwaitingAmount) {
-                autoAwaitingAmount = false
-                if (ok) handler.postDelayed(autoScanTick, 2_000L) else autoStop("nominal gagal diterapkan")
+                if (ok) {
+                    autoAwaitingAmount = false
+                    handler.postDelayed(autoScanTick, 2_000L)
+                } else if (autoAmountRetries < 3) {
+                    // Stockity kadang menimpa nilai tepat setelah order selesai: isi ulang.
+                    autoAmountRetries++
+                    AutoOrderDemoClick.log(applicationContext, "NOMINAL",
+                        "ulang $autoAmountRetries/3, target $lastSubmittedAmount: $message")
+                    handler.removeCallbacks(autoAmountRetry)
+                    handler.postDelayed(autoAmountRetry, 3_000L)
+                } else {
+                    autoStop("nominal gagal diterapkan: $message")
+                }
             }
         }
     }
@@ -124,6 +135,15 @@ class EngineAnalysisActivity : Activity() {
     private var autoButton: Button? = null
     private var autoResultEnabled = false
     private var autoAwaitingAmount = false
+    private var autoAmountRetries = 0
+    private var lastSubmittedAmount = 0L
+    private val autoAmountRetry = Runnable {
+        if (autoSession.active && autoAwaitingAmount) {
+            sendBroadcast(Intent(StockityAmountActions.ACTION_SET_AMOUNT).setPackage(packageName)
+                .putExtra(StockityAmountActions.EXTRA_AMOUNT, lastSubmittedAmount)
+                .putExtra(StockityAmountActions.EXTRA_MAX, Long.MAX_VALUE))
+        }
+    }
     private var autoScanAttempts = 0
     private val autoScanTick = Runnable { autoScan() }
 
@@ -139,6 +159,7 @@ class EngineAnalysisActivity : Activity() {
         autoSession.stop()
         autoAwaitingAmount = false
         handler.removeCallbacks(autoScanTick)
+        handler.removeCallbacks(autoAmountRetry)
         AutoOrderDemoClick.listener = null
         AutoOrderDemoClick.resultListener = null
         AutoOrderDemoClick.cancelResultWatch()
@@ -717,6 +738,7 @@ class EngineAnalysisActivity : Activity() {
             }
             amountStatusView?.text = "Memproses verifikasi nominal..."
             amountStatusView?.setTextColor(Color.rgb(45, 205, 220))
+            lastSubmittedAmount = validated
             sendBroadcast(Intent(StockityAmountActions.ACTION_SET_AMOUNT).setPackage(packageName)
                 .putExtra(StockityAmountActions.EXTRA_AMOUNT, validated)
                 .putExtra(StockityAmountActions.EXTRA_MAX, Long.MAX_VALUE))
@@ -794,6 +816,7 @@ class EngineAnalysisActivity : Activity() {
                 if (reason != null) autoStop(reason)
                 else {
                     autoAwaitingAmount = true
+                    autoAmountRetries = 0
                     autoScanAttempts = 0
                     autoLabel()
                 }
