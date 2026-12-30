@@ -277,6 +277,7 @@ class EngineAnalysisActivity : Activity() {
         }
         val dialog = android.app.AlertDialog.Builder(this)
             .setTitle("MULAI SEMI-OTOMATIS RIIL")
+            .setView(ScrollView(this).apply { addView(box) })
             .setMessage("Ini memakai UANG SUNGGUHAN. Setiap KALAH menaikkan nominal ke kolom berikutnya. " +
                 "Kerugian terburuk satu sesi (semua kolom kalah): ${DailyProfit.rupiah(worst)}. " +
                 "Kerugian tidak dijamin kembali oleh kolom berikutnya. Isi batas, lalu ketik ${AutoOrderLiveGuard.CONFIRM_WORD}.")
