@@ -170,7 +170,7 @@ class EngineAnalysisActivity : Activity() {
     private fun autoScan() {
         if (!autoSession.active || AdaptiveFactorWeights.hasPending(prefs)) return
         // Scan hanya saat candle tersisa 15 detik.
-        val wait = AutoOrderDemoTiming.millisUntilScan(System.currentTimeMillis())
+        val wait = AutoOrderDemoTiming.millisUntilScan(AutoOrderDemoClick.stockityNow())
         if (wait > 0L) {
             handler.removeCallbacks(autoScanTick)
             handler.postDelayed(autoScanTick, wait)
@@ -825,6 +825,19 @@ class EngineAnalysisActivity : Activity() {
             }
         }
         amountControls.addView(autoButton)
+        AutoOrderDemoClick.clockLeadMillis = prefs.getLong("clock_lead_millis", 1_000L)
+        amountControls.addView(Button(this).apply {
+            textSize = 10f
+            fun caption() = "KOREKSI WAKTU: ${AutoOrderDemoClick.clockLeadMillis / 1_000L} DTK"
+            text = caption()
+            setOnClickListener {
+                // Berputar 0 -> 1 -> 2 -> 0 detik.
+                AutoOrderDemoClick.clockLeadMillis =
+                    (AutoOrderDemoClick.clockLeadMillis + 1_000L) % 3_000L
+                prefs.edit().putLong("clock_lead_millis", AutoOrderDemoClick.clockLeadMillis).apply()
+                text = caption()
+            }
+        })
         amountControls.addView(Button(this).apply {
             textSize = 10f
             text = "HASIL OTOMATIS: OFF"

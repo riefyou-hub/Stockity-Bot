@@ -39,6 +39,11 @@ internal object AutoOrderDemoClick {
     private var webViewProvider: (() -> WebView?)? = null
     private var scheduled = false
 
+    /** Selisih jam Stockity terhadap jam HP. Positif berarti Stockity lebih maju. */
+    var clockLeadMillis = 1_000L
+
+    fun stockityNow(): Long = System.currentTimeMillis() + clockLeadMillis
+
     /** Dipanggil setelah percobaan klik: true hanya jika tombol benar-benar diklik. */
     var listener: ((Boolean) -> Unit)? = null
 
@@ -59,13 +64,21 @@ internal object AutoOrderDemoClick {
         fun poll() {
             if (resultListener == null) return
             val webView = webViewProvider?.invoke()
-            if (webView == null || System.currentTimeMillis() > candleStart + 90_000L) {
-                finish(null, "TIDAK_TERBACA, tekan WIN/LOSS manual")
+            if (webView == null || stockityNow() > candleStart + 90_000L) {
+                if (webView == null) {
+                    finish(null, "TIDAK_TERBACA (WebView tidak ada), tekan WIN/LOSS manual")
+                } else {
+                    webView.evaluateJavascript(
+                        "(function(){var d=window.__orderDebug;return d?'perubahan='+d.mut+" +
+                            "' toast='+d.toast+' animasi='+d.anim+' layar='+document.visibilityState+" +
+                            "' teks='+d.last:'perekam hilang';})()"
+                    ) { raw -> finish(null, "TIDAK_TERBACA [$raw], tekan WIN/LOSS manual") }
+                }
                 return
             }
             webView.evaluateJavascript(
                 "(function(){return JSON.stringify((window.__orderResults||[])" +
-                    ".filter(function(r){return r.at>=${candleStart + 50_000L};}));})()"
+                    ".filter(function(r){return r.at>=${candleStart + 50_000L - clockLeadMillis};}));})()"
             ) { raw ->
                 if (resultListener == null) return@evaluateJavascript
                 val list = runCatching {
@@ -84,7 +97,7 @@ internal object AutoOrderDemoClick {
             }
         }
         resultHandler.postDelayed({ poll() },
-            (candleStart + 55_000L - System.currentTimeMillis()).coerceAtLeast(0L))
+            (candleStart + 55_000L - stockityNow()).coerceAtLeast(0L))
     }
 
     /** Hanya di memori: selalu OFF setelah aplikasi dibuka ulang. */
@@ -113,7 +126,7 @@ internal object AutoOrderDemoClick {
         if (!armed || scheduled) return
         if (direction != AutoOrderSignal.BUY && direction != AutoOrderSignal.SELL) return
         val app = context.applicationContext
-        val now = System.currentTimeMillis()
+        val now = stockityNow()
         val start = AutoOrderDemoTiming.nextCandleStart(now)
         scheduled = true
         log(app, direction, "DIJADWALKAN " + time(start))
@@ -126,7 +139,7 @@ internal object AutoOrderDemoClick {
         // Aktivasi dipakai SEBELUM apa pun, supaya tidak pernah ada klik kedua.
         armed = false
         scheduled = false
-        if (!AutoOrderDemoTiming.insideWindow(System.currentTimeMillis(), candleStart)) {
+        if (!AutoOrderDemoTiming.insideWindow(stockityNow(), candleStart)) {
             log(context, direction, "DITOLAK: TERLAMBAT")
             listener?.invoke(false)
             return
@@ -179,22 +192,39 @@ internal object AutoOrderDemoClick {
             return 'DITOLAK: TOMBOL_TRADING_NONAKTIF';
           if (window.__orderObserver) window.__orderObserver.disconnect();
           window.__orderResults = [];
-          const seen = new WeakSet();
-          document.querySelectorAll('trading-app-option-toast').forEach(t => seen.add(t));
-          window.__orderObserver = new MutationObserver(() => {
-            document.querySelectorAll('trading-app-option-toast').forEach(t => {
-              if (seen.has(t)) return;
+          const dbg = window.__orderDebug = {mut: 0, toast: 0, anim: 0, last: ''};
+          const done = new Set();
+          function check(node) {
+            const el = node && (node.nodeType === 1 ? node : node.parentElement);
+            if (!el) return;
+            const sel = 'trading-app-option-toast';
+            const found = new Set(el.querySelectorAll(sel));
+            const up = el.closest(sel);
+            if (up) found.add(up);
+            found.forEach(t => {
+              dbg.toast++;
               const anim = t.querySelector('platform-ui-lottie-player');
-              const money = t.querySelector('span.currency');
-              const main = t.querySelector('main');
-              if (!anim || !money || !main || !money.textContent.trim()) return;
-              seen.add(t);
-              window.__orderResults.push({at: Date.now(), cls: anim.getAttribute('class') || '',
-                amount: money.textContent.trim(), text: main.innerText});
+              const main = t.querySelector('main') || t;
+              const text = (main.innerText || main.textContent || '').trim();
+              dbg.last = text.slice(0, 60);
+              if (!anim) return;
+              dbg.anim++;
+              const cls = anim.getAttribute('class') || '';
+              const money = text.match(/Rp\s?[\d.]+(,\d+)?/);
+              if (!money || !/(^|\s)(win\d*|lose)(\s|${'$'})/.test(cls)) return;
+              const key = cls + money[0];
+              if (done.has(key)) return;
+              done.add(key);
+              window.__orderResults.push({at: Date.now(), cls: cls, amount: money[0], text: text});
             });
-          });
-          window.__orderObserver.observe(document.body,
-            {childList: true, subtree: true, characterData: true});
+          }
+          window.__orderObserver = new MutationObserver(list => list.forEach(m => {
+            dbg.mut++;
+            if (m.type === 'childList') m.addedNodes.forEach(check);
+            else check(m.target);
+          }));
+          window.__orderObserver.observe(document.body, {childList: true, subtree: true,
+            characterData: true, attributes: true, attributeFilter: ['class']});
           b.click();
           return 'TERKLIK (cek apakah order muncul)';
         })()
