@@ -11,8 +11,8 @@ android {
         applicationId = "com.riefyou.stockitybot"
         minSdk = 26
         targetSdk = 33
-        versionCode = (System.getenv("APP_VERSION_CODE") ?: "561").toInt()
-        versionName = System.getenv("APP_VERSION") ?: "0.10"
+        versionCode = (System.getenv("APP_VERSION_CODE") ?: "576").toInt()
+        versionName = System.getenv("APP_VERSION") ?: "0.25"
     }
 
     signingConfigs {

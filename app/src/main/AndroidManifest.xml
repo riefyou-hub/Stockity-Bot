@@ -12,6 +12,7 @@
         <activity android:name=".PerformanceAnalysisActivity" android:exported="false" />
         <activity android:name=".AutomaticCalculatorActivity" android:exported="false" />
         <activity android:name=".InternalBrowserActivity" android:exported="false" />
+        <service android:name=".Mt5FloatingPanelService" android:exported="false" />
         <service android:name=".OverlayService" android:exported="false" />
         <service android:name=".InternalOverlayService" android:exported="false" />
         <service android:name=".StockityAccessibilityService"
