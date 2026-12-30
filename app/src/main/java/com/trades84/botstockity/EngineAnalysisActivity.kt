@@ -148,7 +148,7 @@ class EngineAnalysisActivity : Activity() {
 
     // ---- Mode RIIL (terpisah dari catatan demo) ----
     private var liveSessionNet = 0L
-    private val liveLimits: AutoOrderLiveGuard.Limits? by lazy { prefs.getLong("live_max_loss", 0L).takeIf { it > 0L }?.let { AutoOrderLiveGuard.Limits(it) } }
+    private var liveLimits: AutoOrderLiveGuard.Limits? = null
     private var liveButton: Button? = null
 
     private fun liveDailyTotal(): Long =
@@ -291,6 +291,7 @@ class EngineAnalysisActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        liveLimits = prefs.getLong("live_max_loss", 0L).takeIf { it > 0L }?.let { AutoOrderLiveGuard.Limits(it) }
         autoOrderClient.start()
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         window.statusBarColor = Color.rgb(10, 17, 29)
