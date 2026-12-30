@@ -146,18 +146,37 @@ class EngineAnalysisActivity : Activity() {
 
     private fun dailyTarget(): Long = prefs.getLong("daily_target", 0L)
 
+    // ---- Mode RIIL (terpisah dari catatan demo) ----
+    private var liveSessionNet = 0L
+    private var liveLimits: AutoOrderLiveGuard.Limits? = null
+    private var liveButton: Button? = null
+
+    private fun liveDailyTotal(): Long =
+        DailyProfit.total(prefs.getString("live_daily_day", null), prefs.getLong("live_daily_total", 0L), today())
+
+    /** Total harian yang dipakai target/batas: RIIL jika sesi aktif adalah RIIL, selain itu demo. */
+    private fun activeDailyTotal(): Long = if (AutoOrderDemoClick.live) liveDailyTotal() else dailyTotal()
+
     private fun refreshDaily() {
         val target = if (dailyTarget() > 0L) DailyProfit.rupiah(dailyTarget()) else "tanpa batas"
-        dailyView?.text = "Keuntungan hari ini (demo): ${DailyProfit.rupiah(dailyTotal())}\nTarget: $target"
+        dailyView?.text = "Keuntungan hari ini (demo): ${DailyProfit.rupiah(dailyTotal())}\n" +
+            "Untung/rugi hari ini (RIIL): ${DailyProfit.rupiah(liveDailyTotal())}\nTarget: $target"
     }
 
     private fun recordDaily(outcome: String) {
+        val wasLive = AutoOrderDemoClick.openLive
         val delta = DailyProfit.delta(outcome, AutoOrderDemoClick.openStake, AutoOrderDemoClick.openReturn,
             payout.filter(Char::isDigit).toIntOrNull())
         AutoOrderDemoClick.openStake = 0L
         AutoOrderDemoClick.openReturn = 0L
+        AutoOrderDemoClick.openLive = false
         if (delta == null) return
-        prefs.edit().putLong("daily_total", dailyTotal() + delta).putString("daily_day", today()).apply()
+        if (wasLive) {
+            liveSessionNet += delta
+            prefs.edit().putLong("live_daily_total", liveDailyTotal() + delta).putString("live_daily_day", today()).apply()
+        } else {
+            prefs.edit().putLong("daily_total", dailyTotal() + delta).putString("daily_day", today()).apply()
+        }
         refreshDaily()
     }
     private var lastSubmittedAmount = 0L
@@ -172,15 +191,25 @@ class EngineAnalysisActivity : Activity() {
     private val autoScanTick = Runnable { autoScan() }
 
     private fun autoLabel() {
-        autoButton?.text = if (autoSession.active) "STOP SEMI-OTOMATIS (${autoSession.summary()})"
+        autoButton?.text = if (autoSession.active) "STOP SEMI-OTOMATIS${if (AutoOrderDemoClick.live) " RIIL" else ""} (${autoSession.summary()})"
             else "MULAI SEMI-OTOMATIS DEMO"
+        liveButton?.text = if (autoSession.active && AutoOrderDemoClick.live) "STOP RIIL (${autoSession.summary()})"
+            else "MULAI SEMI-OTOMATIS RIIL"
         autoButton?.keepScreenOn = autoSession.active
     }
 
     private fun autoStop(reason: String) {
-        if (!autoSession.active) return
+        if (!autoSession.active) {
+            // Pengaman: mode RIIL tidak boleh tersisa di luar sesi.
+            AutoOrderDemoClick.live = false
+            AutoOrderDemoClick.liveEntryCheck = null
+            return
+        }
         val summary = autoSession.summary()
+        val wasLive = AutoOrderDemoClick.live
         autoSession.stop()
+        AutoOrderDemoClick.live = false
+        AutoOrderDemoClick.liveEntryCheck = null
         autoAwaitingAmount = false
         handler.removeCallbacks(autoScanTick)
         handler.removeCallbacks(autoAmountRetry)
@@ -188,13 +217,26 @@ class EngineAnalysisActivity : Activity() {
         AutoOrderDemoClick.resultListener = null
         AutoOrderDemoClick.cancelResultWatch()
         AutoOrderDemoClick.arm(false)
-        AutoOrderDemoClick.log(applicationContext, "SESI", "BERHENTI: $reason | $summary")
+        AutoOrderDemoClick.log(applicationContext, "SESI", "BERHENTI${if (wasLive) " (RIIL)" else ""}: $reason | $summary")
         autoLabel()
     }
 
-    private fun autoStart() {
+    private fun autoStart(live: Boolean = false) {
         autoSession.start()
         autoScanAttempts = 0
+        liveSessionNet = 0L
+        AutoOrderDemoClick.live = live
+        if (live) {
+            val limits = liveLimits
+            AutoOrderDemoClick.liveMaxStake = limits?.maxStake ?: 0L
+            AutoOrderDemoClick.liveEntryCheck = { stake ->
+                if (limits == null) "batas RIIL belum diset"
+                else AutoOrderLiveGuard.checkEntry(stake, liveSessionNet, liveDailyTotal(), limits)
+            }
+        } else {
+            AutoOrderDemoClick.liveMaxStake = 0L
+            AutoOrderDemoClick.liveEntryCheck = null
+        }
         AutoOrderDemoClick.listener = { clicked ->
             if (clicked) { autoSession.onClicked(); autoLabel() }
             else autoStop("klik ditolak atau tidak pasti")
@@ -207,9 +249,64 @@ class EngineAnalysisActivity : Activity() {
                 else outcomeRow.getChildAt(if (outcome == "MENANG") 0 else 1).performClick()
             }
         }
-        AutoOrderDemoClick.log(applicationContext, "SESI", "MULAI")
+        AutoOrderDemoClick.log(applicationContext, "SESI", if (live) "MULAI (RIIL)" else "MULAI")
         autoLabel()
         autoScan()
+    }
+
+    /** Dialog konfirmasi RIIL: batas ditentukan pengguna, harus mengetik RIIL. Batas tidak punya nilai bawaan. */
+    private fun confirmLiveStart(sequence: List<Long>) {
+        if (sequence.isEmpty()) {
+            android.widget.Toast.makeText(this, "Urutan nominal belum valid.", android.widget.Toast.LENGTH_LONG).show()
+            return
+        }
+        val worst = AutoOrderLiveGuard.worstCase(sequence)
+        fun field(hint: String, key: String) = android.widget.EditText(this).apply {
+            this.hint = hint
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            prefs.getLong(key, 0L).takeIf { it > 0L }?.let { setText(it.toString()) }
+        }
+        val maxStake = field("Batas nominal per order (Rp)", "live_max_stake")
+        val maxSession = field("Batas rugi per sesi (Rp)", "live_max_session_loss")
+        val maxDaily = field("Batas rugi per hari (Rp)", "live_max_daily_loss")
+        val confirm = android.widget.EditText(this).apply { hint = "Ketik ${AutoOrderLiveGuard.CONFIRM_WORD} untuk melanjutkan" }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(8), dp(16), 0)
+            addView(maxStake); addView(maxSession); addView(maxDaily); addView(confirm)
+        }
+        val dialog = android.app.AlertDialog.Builder(this)
+            .setTitle("MULAI SEMI-OTOMATIS RIIL")
+            .setMessage("Ini memakai UANG SUNGGUHAN. Setiap KALAH menaikkan nominal ke kolom berikutnya. " +
+                "Kerugian terburuk satu sesi (semua kolom kalah): ${DailyProfit.rupiah(worst)}. " +
+                "Kerugian tidak dijamin kembali oleh kolom berikutnya. Isi batas, lalu ketik ${AutoOrderLiveGuard.CONFIRM_WORD}.")
+            .setPositiveButton("MULAI", null)
+            .setNegativeButton("BATAL", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val limits = AutoOrderLiveGuard.Limits(
+                    maxStake.text.toString().toLongOrNull() ?: 0L,
+                    maxSession.text.toString().toLongOrNull() ?: 0L,
+                    maxDaily.text.toString().toLongOrNull() ?: 0L)
+                val problem = when {
+                    confirm.text.toString().trim() != AutoOrderLiveGuard.CONFIRM_WORD ->
+                        "Ketik ${AutoOrderLiveGuard.CONFIRM_WORD} untuk konfirmasi."
+                    else -> AutoOrderLiveGuard.checkStart(sequence, limits, liveDailyTotal())
+                }
+                if (problem != null) {
+                    android.widget.Toast.makeText(this, problem, android.widget.Toast.LENGTH_LONG).show()
+                    return@setOnClickListener
+                }
+                prefs.edit().putLong("live_max_stake", limits.maxStake)
+                    .putLong("live_max_session_loss", limits.maxSessionLoss)
+                    .putLong("live_max_daily_loss", limits.maxDailyLoss).apply()
+                liveLimits = limits
+                dialog.dismiss()
+                autoStart(live = true)
+            }
+        }
+        dialog.show()
     }
 
     private fun autoScan() {
@@ -673,7 +770,7 @@ class EngineAnalysisActivity : Activity() {
                     AdaptiveFactorWeights.recordOutcome(prefs, outcome)
                     if (outcome == "MENANG" || outcome == "KALAH") handleProgressOutcome?.invoke(outcome)
                     else autoStop("hasil BATAL")
-                    if (DailyProfit.reached(dailyTotal(), dailyTarget())) autoStop("target harian tercapai")
+                    if (DailyProfit.reached(activeDailyTotal(), dailyTarget())) autoStop("target harian tercapai")
                     val statsKey = when (outcome) {
                         "MENANG" -> "engine_stats_win"
                         "KALAH" -> "engine_stats_loss"
@@ -837,7 +934,9 @@ class EngineAnalysisActivity : Activity() {
         }
         handleProgressOutcome = { outcome ->
             if (autoSession.active) {
-                val reason = if (multiplierSpinner.selectedItemPosition == 0) "pengali OFF"
+                val liveReason = liveLimits?.takeIf { AutoOrderDemoClick.live }
+                    ?.let { AutoOrderLiveGuard.afterOutcome(liveSessionNet, liveDailyTotal(), it) }
+                val reason = liveReason ?: if (multiplierSpinner.selectedItemPosition == 0) "pengali OFF"
                     else autoSession.onOutcome(outcome, currentAmountIndex, currentSequence.lastIndex)
                 if (reason != null) autoStop(reason)
                 else {
@@ -877,6 +976,24 @@ class EngineAnalysisActivity : Activity() {
             }
         }
         amountControls.addView(autoButton)
+        liveButton = Button(this).apply {
+            textSize = 10f
+            setOnClickListener {
+                when {
+                    autoSession.active && AutoOrderDemoClick.live -> autoStop("dihentikan pengguna")
+                    autoSession.active -> android.widget.Toast.makeText(this@EngineAnalysisActivity,
+                        "Hentikan sesi demo dulu.", android.widget.Toast.LENGTH_LONG).show()
+                    multiplierSpinner.selectedItemPosition == 0 -> android.widget.Toast.makeText(
+                        this@EngineAnalysisActivity, "Pilih pengali terlebih dahulu.",
+                        android.widget.Toast.LENGTH_LONG).show()
+                    DailyProfit.reached(liveDailyTotal(), dailyTarget()) -> android.widget.Toast.makeText(
+                        this@EngineAnalysisActivity, "Target hari ini sudah tercapai.",
+                        android.widget.Toast.LENGTH_LONG).show()
+                    else -> confirmLiveStart(currentSequence)
+                }
+            }
+        }
+        amountControls.addView(liveButton)
         dailyView = TextView(this).apply {
             textSize = 12f
             setTextColor(Color.WHITE)

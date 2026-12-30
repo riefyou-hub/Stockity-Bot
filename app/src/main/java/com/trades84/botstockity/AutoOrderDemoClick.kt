@@ -33,7 +33,10 @@ object AutoOrderDemoTiming {
             .format(java.util.Date(candleStart + MINUTE))
 }
 
-/** KHUSUS AKUN DEMO: paling banyak satu klik per aktivasi, tanpa percobaan ulang. */
+/**
+ * Paling banyak satu klik per aktivasi, tanpa percobaan ulang.
+ * Bawaan: KHUSUS AKUN DEMO. Mode RIIL ([live]) hanya menerima akun riil dan menerapkan batas nominal.
+ */
 internal object AutoOrderDemoClick {
     private val handler = Handler(Looper.getMainLooper())
     private var webViewProvider: (() -> WebView?)? = null
@@ -42,6 +45,17 @@ internal object AutoOrderDemoClick {
     /** Order terakhir yang diklik dan belum dicatat hasilnya. */
     var openStake = 0L
     var openReturn = 0L
+    /** true jika order yang terbuka diklik di akun riil. */
+    var openLive = false
+
+    /** Mode RIIL. Hanya di memori; dimatikan saat sesi berhenti dan saat aplikasi dibuka ulang. */
+    var live = false
+
+    /** Batas nominal per order di mode RIIL. 0 = tidak ada batas yang diset, jadi klik ditolak. */
+    var liveMaxStake = 0L
+
+    /** Pemeriksaan tambahan sebelum klik RIIL (batas rugi sesi/harian). Mengembalikan alasan atau null. */
+    var liveEntryCheck: ((Long) -> String?)? = null
 
     /** Selisih jam Stockity terhadap jam HP. Positif berarti Stockity lebih maju. */
     var clockLeadMillis = 1_000L
@@ -118,6 +132,8 @@ internal object AutoOrderDemoClick {
 
     fun detach() {
         arm(false)
+        live = false
+        liveEntryCheck = null
         webViewProvider = null
     }
 
@@ -162,15 +178,31 @@ internal object AutoOrderDemoClick {
             listener?.invoke(false)
             return
         }
+        val liveNow = live
+        if (liveNow) {
+            val stake = amount.toLongOrNull() ?: 0L
+            val refusal = when {
+                liveMaxStake <= 0L -> "BATAS_RIIL_BELUM_DISET"
+                stake <= 0L || stake > liveMaxStake -> "NOMINAL_MELEBIHI_BATAS_RIIL"
+                else -> liveEntryCheck?.invoke(stake)
+                    ?: if (liveEntryCheck == null) "PENGAMAN_RIIL_TIDAK_AKTIF" else null
+            }
+            if (refusal != null) {
+                log(context, direction, "DITOLAK: $refusal")
+                listener?.invoke(false)
+                return
+            }
+        }
         val buttonClass = if (direction == AutoOrderSignal.BUY) "analytics-call" else "analytics-put"
         val expiry = AutoOrderDemoTiming.expectedExpiry(candleStart)
-        webView.evaluateJavascript(script(buttonClass, amount, expiry)) { raw ->
+        webView.evaluateJavascript(script(buttonClass, amount, expiry, liveNow)) { raw ->
             val result = runCatching { JSONTokener(raw).nextValue() as String }.getOrNull()
                 ?: "TIDAK_PASTI: periksa Stockity secara manual"
             log(context, direction, "$amount | $result")
             if (result.startsWith("TERKLIK")) {
                 openStake = amount.toLong()
                 openReturn = 0L
+                openLive = liveNow
             }
             listener?.invoke(result.startsWith("TERKLIK"))
             if (result.startsWith("TERKLIK") && resultListener != null) {
@@ -179,15 +211,23 @@ internal object AutoOrderDemoClick {
         }
     }
 
+    /** Pemeriksaan akun. RIIL menolak jika teks header bukan akun riil/real atau memuat "Akun demo". */
+    private fun accountCheck(live: Boolean) = if (live) """
+          if (!/Akun\s+(real|riil)/i.test(text) || /Akun\s+demo/.test(text))
+            return 'DITOLAK: BUKAN_AKUN_RIIL [' + text.replace(/\s+/g, ' ').replace(/\d/g, '#').slice(0, 40) + ']';
+    """ else """
+          if (!/Akun\s+demo/.test(text) || /Akun\s+(real|riil)/i.test(text))
+            return 'DITOLAK: BUKAN_AKUN_DEMO';
+    """
+
     /** Semua pemeriksaan dan klik berada dalam satu eksekusi JavaScript. */
-    private fun script(buttonClass: String, amount: String, expiry: String) = """
+    private fun script(buttonClass: String, amount: String, expiry: String, live: Boolean) = """
         (function(){
           if (location.origin !== 'https://stockitymob.com' || location.pathname !== '/trading')
             return 'DITOLAK: HALAMAN_TIDAK_DIIZINKAN';
           const head = document.querySelector('platform-layout-header');
           const text = head ? head.innerText : '';
-          if (!/Akun\s+demo/.test(text) || /Akun\s+(real|riil)/i.test(text))
-            return 'DITOLAK: BUKAN_AKUN_DEMO';
+          ${accountCheck(live)}
           const inputs = document.querySelectorAll('way-input-controls.amount input');
           if (inputs.length !== 1 || inputs[0].value.replace(/\D/g, '') !== '$amount')
             return 'DITOLAK: NOMINAL_TIDAK_COCOK';
@@ -247,7 +287,7 @@ internal object AutoOrderDemoClick {
 
     fun log(context: Context, direction: String, result: String) {
         val prefs = context.getSharedPreferences(AutoOrderSimulationClient.LOG_PREFS, Context.MODE_PRIVATE)
-        val line = "${time(System.currentTimeMillis())} | KLIK-DEMO | $direction | $result"
+        val line = "${time(System.currentTimeMillis())} | ${if (live) "KLIK-RIIL" else "KLIK-DEMO"} | $direction | $result"
         prefs.edit().putString(
             AutoOrderSimulationClient.LOG_KEY,
             prependLogLine(prefs.getString(AutoOrderSimulationClient.LOG_KEY, "").orEmpty(), line)
