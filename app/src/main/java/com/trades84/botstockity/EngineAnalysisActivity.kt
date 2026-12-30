@@ -1216,7 +1216,9 @@ class EngineAnalysisActivity : Activity() {
             val engineDetection = EngineCandleDetector.detect(bitmap, timer ?: "", null, null, "engine-independent", 60, age, false, minimumCandles = 16)
             // Read-only comparison on the identical bitmap; do not modify the Internal detector.
             val internalDetection = CandleDetector.detect(bitmap, timer ?: "", null, null, "engine-capture-compare", 60, age, true)
-            val detection = if (engineDetection.candles.isEmpty() && internalDetection.candles.isNotEmpty()) internalDetection else engineDetection
+            // Deteksi Engine tidak menyaring garis waktu dan lingkaran hitung mundur, sehingga
+            // keduanya bisa terhitung sebagai candle. Pakai hasil yang sudah disaring, sama dengan thumbnail.
+            val detection = internalDetection
             showCaptureThumbnail(internalDetection.annotated ?: engineDetection.annotated ?: bitmap)
             if (detection.candles.isEmpty()) {
                 finishScan("GAGAL DETEKSI: piksel chart tertangkap, tetapi kedua detektor belum menemukan candle. Tidak ada sinyal WAIT 50/50 yang dibuat.")
@@ -1314,7 +1316,7 @@ class EngineAnalysisActivity : Activity() {
                 append("Model 10 faktor • sampel Engine: $trainingSamples • ${if (trainingSamples < 20) "bobot awal seimbang" else "bobot adaptif aktif"}\n")
                 append("BOBOT AKTIF\n")
                 decision.factorWeights.forEach { (name, weight) -> append("$name: ${"%.1f".format(Locale.US, weight)}%\n") }
-                append("Candle Engine: ${engineDetection.candles.size} | Detektor Internal: ${internalDetection.candles.size} | dipakai: ${if (detection === internalDetection) "Internal fallback" else "Engine"}\n")
+                append("Candle Engine: ${engineDetection.candles.size} | Detektor Internal: ${internalDetection.candles.size} | dipakai: Internal (tersaring)\n")
                 append("Valid untuk faktor: ${factorCandles.size}\n")
                 append("Capture: ${bitmap.width}x${bitmap.height} | piksel candle warna: $vividPixels (hijau $greenPixels / merah $redPixels)\n")
                 if (detection.error != null) append("Diagnostik detektor: ${detection.error}\n")
