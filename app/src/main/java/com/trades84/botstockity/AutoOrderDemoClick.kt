@@ -39,6 +39,10 @@ internal object AutoOrderDemoClick {
     private var webViewProvider: (() -> WebView?)? = null
     private var scheduled = false
 
+    /** Order terakhir yang diklik dan belum dicatat hasilnya. */
+    var openStake = 0L
+    var openReturn = 0L
+
     /** Selisih jam Stockity terhadap jam HP. Positif berarti Stockity lebih maju. */
     var clockLeadMillis = 1_000L
 
@@ -92,6 +96,10 @@ internal object AutoOrderDemoClick {
                         Regex("^\\s*1(?!\\d)").containsMatchIn(item.optString("text"))
                     val outcome = if (single) AutoOrderResult.interpret(
                         item.optString("cls"), item.optString("amount"), stake) else null
+                    if (outcome == "MENANG") {
+                        openReturn = item.optString("amount").substringBefore(',')
+                            .filter(Char::isDigit).toLongOrNull() ?: 0L
+                    }
                     finish(outcome, outcome ?: "TIDAK_PASTI, tekan WIN/LOSS manual")
                 }
             }
@@ -160,6 +168,10 @@ internal object AutoOrderDemoClick {
             val result = runCatching { JSONTokener(raw).nextValue() as String }.getOrNull()
                 ?: "TIDAK_PASTI: periksa Stockity secara manual"
             log(context, direction, "$amount | $result")
+            if (result.startsWith("TERKLIK")) {
+                openStake = amount.toLong()
+                openReturn = 0L
+            }
             listener?.invoke(result.startsWith("TERKLIK"))
             if (result.startsWith("TERKLIK") && resultListener != null) {
                 watchResult(context, direction, candleStart, amount.toLong())

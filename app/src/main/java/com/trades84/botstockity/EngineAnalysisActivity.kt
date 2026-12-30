@@ -136,6 +136,30 @@ class EngineAnalysisActivity : Activity() {
     private var autoResultEnabled = false
     private var autoAwaitingAmount = false
     private var autoAmountRetries = 0
+    private var dailyView: TextView? = null
+
+    private fun today(): String =
+        java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+
+    private fun dailyTotal(): Long =
+        DailyProfit.total(prefs.getString("daily_day", null), prefs.getLong("daily_total", 0L), today())
+
+    private fun dailyTarget(): Long = prefs.getLong("daily_target", 0L)
+
+    private fun refreshDaily() {
+        val target = if (dailyTarget() > 0L) DailyProfit.rupiah(dailyTarget()) else "tanpa batas"
+        dailyView?.text = "Keuntungan hari ini (demo): ${DailyProfit.rupiah(dailyTotal())}\nTarget: $target"
+    }
+
+    private fun recordDaily(outcome: String) {
+        val delta = DailyProfit.delta(outcome, AutoOrderDemoClick.openStake, AutoOrderDemoClick.openReturn,
+            payout.filter(Char::isDigit).toIntOrNull())
+        AutoOrderDemoClick.openStake = 0L
+        AutoOrderDemoClick.openReturn = 0L
+        if (delta == null) return
+        prefs.edit().putLong("daily_total", dailyTotal() + delta).putString("daily_day", today()).apply()
+        refreshDaily()
+    }
     private var lastSubmittedAmount = 0L
     private val autoAmountRetry = Runnable {
         if (autoSession.active && autoAwaitingAmount) {
@@ -645,9 +669,11 @@ class EngineAnalysisActivity : Activity() {
                 setTextColor(Color.WHITE)
                 setOnClickListener {
                     AutoOrderDemoClick.cancelResultWatch()
+                    recordDaily(outcome)
                     AdaptiveFactorWeights.recordOutcome(prefs, outcome)
                     if (outcome == "MENANG" || outcome == "KALAH") handleProgressOutcome?.invoke(outcome)
                     else autoStop("hasil BATAL")
+                    if (DailyProfit.reached(dailyTotal(), dailyTarget())) autoStop("target harian tercapai")
                     val statsKey = when (outcome) {
                         "MENANG" -> "engine_stats_win"
                         "KALAH" -> "engine_stats_loss"
@@ -843,11 +869,36 @@ class EngineAnalysisActivity : Activity() {
                     multiplierSpinner.selectedItemPosition == 0 -> android.widget.Toast.makeText(
                         this@EngineAnalysisActivity, "Pilih pengali terlebih dahulu.",
                         android.widget.Toast.LENGTH_LONG).show()
+                    DailyProfit.reached(dailyTotal(), dailyTarget()) -> android.widget.Toast.makeText(
+                        this@EngineAnalysisActivity, "Target hari ini sudah tercapai.",
+                        android.widget.Toast.LENGTH_LONG).show()
                     else -> autoStart()
                 }
             }
         }
         amountControls.addView(autoButton)
+        dailyView = TextView(this).apply {
+            textSize = 12f
+            setTextColor(Color.WHITE)
+        }
+        amountControls.addView(dailyView)
+        amountControls.addView(android.widget.EditText(this).apply {
+            textSize = 12f
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.GRAY)
+            hint = "Target harian (Rp), kosong = tanpa target"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            if (dailyTarget() > 0L) setText(dailyTarget().toString())
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
+                override fun afterTextChanged(s: android.text.Editable?) {
+                    prefs.edit().putLong("daily_target", s?.toString()?.toLongOrNull() ?: 0L).apply()
+                    refreshDaily()
+                }
+            })
+        })
+        refreshDaily()
         AutoOrderDemoClick.clockLeadMillis = prefs.getLong("clock_lead_millis", 1_000L)
         amountControls.addView(Button(this).apply {
             textSize = 10f
