@@ -191,10 +191,11 @@ class EngineAnalysisActivity : Activity() {
     private val autoScanTick = Runnable { autoScan() }
 
     private fun autoLabel() {
-        autoButton?.text = if (autoSession.active) "STOP SEMI-OTOMATIS${if (AutoOrderDemoClick.live) " RIIL" else ""} (${autoSession.summary()})"
-            else "MULAI SEMI-OTOMATIS DEMO"
-        liveButton?.text = if (autoSession.active && AutoOrderDemoClick.live) "STOP RIIL (${autoSession.summary()})"
-            else "MULAI SEMI-OTOMATIS RIIL"
+        autoButton?.text = if (autoSession.active) {
+            "STOP AUTO ${if (AutoOrderDemoClick.live) "RIIL" else "DEMO"} (${autoSession.summary()})"
+        } else {
+            "PILIH MODE AUTO ▾"
+        }
         autoButton?.keepScreenOn = autoSession.active
     }
 
@@ -908,43 +909,49 @@ class EngineAnalysisActivity : Activity() {
         amountControls.addView(amountStatusView)
         autoButton = Button(this).apply {
             textSize = 10f
-            setOnClickListener {
-                when {
-                    autoSession.active -> autoStop("dihentikan pengguna")
-                    multiplierSpinner.selectedItemPosition == 0 -> android.widget.Toast.makeText(
-                        this@EngineAnalysisActivity, "Pilih pengali terlebih dahulu.",
-                        android.widget.Toast.LENGTH_LONG).show()
-                    DailyProfit.reached(dailyTotal(), dailyTarget()) -> android.widget.Toast.makeText(
-                        this@EngineAnalysisActivity, "Target hari ini sudah tercapai.",
-                        android.widget.Toast.LENGTH_LONG).show()
-                    else -> autoStart()
+            setOnClickListener { anchor ->
+                if (autoSession.active) {
+                    autoStop("dihentikan pengguna")
+                    return@setOnClickListener
                 }
+                val menu = android.widget.PopupMenu(this@EngineAnalysisActivity, anchor)
+                menu.menu.add("Mulai Auto Demo").setOnMenuItemClickListener {
+                    when {
+                        multiplierSpinner.selectedItemPosition == 0 -> android.widget.Toast.makeText(
+                            this@EngineAnalysisActivity, "Pilih pengali terlebih dahulu.",
+                            android.widget.Toast.LENGTH_LONG).show()
+                        DailyProfit.reached(dailyTotal(), dailyTarget()) -> android.widget.Toast.makeText(
+                            this@EngineAnalysisActivity, "Target hari ini sudah tercapai.",
+                            android.widget.Toast.LENGTH_LONG).show()
+                        else -> autoStart()
+                    }
+                    true
+                }
+                menu.menu.add("Mulai Auto Riil").setOnMenuItemClickListener {
+                    when {
+                        autoSession.active -> android.widget.Toast.makeText(this@EngineAnalysisActivity,
+                            "Hentikan sesi aktif terlebih dahulu.", android.widget.Toast.LENGTH_LONG).show()
+                        multiplierSpinner.selectedItemPosition == 0 -> android.widget.Toast.makeText(
+                            this@EngineAnalysisActivity, "Pilih pengali terlebih dahulu.",
+                            android.widget.Toast.LENGTH_LONG).show()
+                        DailyProfit.reached(liveDailyTotal(), dailyTarget()) -> android.widget.Toast.makeText(
+                            this@EngineAnalysisActivity, "Target hari ini sudah tercapai.",
+                            android.widget.Toast.LENGTH_LONG).show()
+                        else -> {
+                            val limits = liveLimits
+                            val problem = if (limits == null) "Isi batas kerugian RIIL terlebih dahulu."
+                                else AutoOrderLiveGuard.checkStart(currentSequence, limits, liveDailyTotal())
+                            if (problem != null) android.widget.Toast.makeText(
+                                this@EngineAnalysisActivity, problem, android.widget.Toast.LENGTH_LONG).show()
+                            else autoStart(live = true)
+                        }
+                    }
+                    true
+                }
+                menu.show()
             }
         }
         amountControls.addView(autoButton)
-        liveButton = Button(this).apply {
-            textSize = 10f
-            setOnClickListener {
-                when {
-                    autoSession.active && AutoOrderDemoClick.live -> autoStop("dihentikan pengguna")
-                    autoSession.active -> android.widget.Toast.makeText(this@EngineAnalysisActivity,
-                        "Hentikan sesi demo dulu.", android.widget.Toast.LENGTH_LONG).show()
-                    multiplierSpinner.selectedItemPosition == 0 -> android.widget.Toast.makeText(
-                        this@EngineAnalysisActivity, "Pilih pengali terlebih dahulu.",
-                        android.widget.Toast.LENGTH_LONG).show()
-                    DailyProfit.reached(liveDailyTotal(), dailyTarget()) -> android.widget.Toast.makeText(
-                        this@EngineAnalysisActivity, "Target hari ini sudah tercapai.",
-                        android.widget.Toast.LENGTH_LONG).show()
-                    else -> {
-                        val limits = liveLimits
-                        val problem = if (limits == null) "Isi batas kerugian RIIL terlebih dahulu." else AutoOrderLiveGuard.checkStart(currentSequence, limits, liveDailyTotal())
-                        if (problem != null) android.widget.Toast.makeText(this@EngineAnalysisActivity, problem, android.widget.Toast.LENGTH_LONG).show()
-                        else autoStart(live = true)
-                    }
-                }
-            }
-        }
-        amountControls.addView(liveButton)
         dailyView = TextView(this).apply {
             textSize = 12f
             setTextColor(Color.WHITE)
