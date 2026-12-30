@@ -1,7 +1,7 @@
 # Stockity Bot
 
 **Made by RiefYou**  
-Versi awal proyek baru: **v0.10** (`versionCode: 561` (nomor internal Android agar tetap dapat memperbarui instalasi v0.1.560).).
+Versi aplikasi: **v0.25** (`versionCode: 576`; versi sebelumnya v0.24 / 575).
 
 Aplikasi Android berbasis Kotlin untuk panel mengambang, pembacaan nama market/payout melalui Android AccessibilityService, dan tangkapan layar yang diminta secara manual.
 
@@ -45,7 +45,7 @@ Repository Actions menggunakan secrets penandatanganan yang sudah dikonfigurasi.
 
 ## Rilis versi baru
 
-Buat GitHub Release dengan tag versi, misalnya `v0.11`, dengan target branch `main`. Workflow Android akan membangun APK bertanda tangan dan melampirkannya ke release. Aplikasi memeriksa release terbaru saat dibuka.
+Untuk rilis ini gunakan tag **v0.25** dan target branch **release/v0.25**. Workflow Android yang sudah ada tetap digunakan; jangan membuat workflow baru atau mengubah workflow yang ada.
 
 Workflow: `.github/workflows/android.yml`.
 
@@ -53,7 +53,7 @@ Workflow: `.github/workflows/android.yml`.
 
 Buka repository melalui Android Studio, pasang Android SDK API 35, lalu pilih Build → Build APK(s). Build juga dapat dijalankan melalui GitHub Actions.
 
-- [ ] Aplikasi terbuka dan menampilkan nomor versi.
+- [ ] Aplikasi terbuka dan menampilkan versi 0.25.
 - [ ] Panel mengambang muncul setelah izin overlay diberikan.
 - [ ] Tombol perkecil dan tutup berfungsi.
 - [ ] Enam faktor menampilkan **Belum dipindai** sebelum SCAN.
