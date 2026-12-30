@@ -148,7 +148,7 @@ class EngineAnalysisActivity : Activity() {
 
     // ---- Mode RIIL (terpisah dari catatan demo) ----
     private var liveSessionNet = 0L
-    private var liveLimits: AutoOrderLiveGuard.Limits? = prefs.getLong("live_max_loss", 0L).takeIf { it > 0L }?.let { AutoOrderLiveGuard.Limits(it) }
+    private val liveLimits: AutoOrderLiveGuard.Limits? by lazy { prefs.getLong("live_max_loss", 0L).takeIf { it > 0L }?.let { AutoOrderLiveGuard.Limits(it) } }
     private var liveButton: Button? = null
 
     private fun liveDailyTotal(): Long =
