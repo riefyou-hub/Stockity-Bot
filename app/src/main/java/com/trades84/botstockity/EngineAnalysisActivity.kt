@@ -148,7 +148,7 @@ class EngineAnalysisActivity : Activity() {
 
     // ---- Mode RIIL (terpisah dari catatan demo) ----
     private var liveSessionNet = 0L
-    private var liveLimits: AutoOrderLiveGuard.Limits? = null
+    private var liveLimits: AutoOrderLiveGuard.Limits? = prefs.getLong("live_max_loss", 0L).takeIf { it > 0L }?.let { AutoOrderLiveGuard.Limits(it) }
     private var liveButton: Button? = null
 
     private fun liveDailyTotal(): Long =
@@ -228,7 +228,7 @@ class EngineAnalysisActivity : Activity() {
         AutoOrderDemoClick.live = live
         if (live) {
             val limits = liveLimits
-            AutoOrderDemoClick.liveMaxStake = limits?.maxStake ?: 0L
+            AutoOrderDemoClick.liveMaxStake = Long.MAX_VALUE
             AutoOrderDemoClick.liveEntryCheck = { stake ->
                 if (limits == null) "batas RIIL belum diset"
                 else AutoOrderLiveGuard.checkEntry(stake, liveSessionNet, liveDailyTotal(), limits)
@@ -252,62 +252,6 @@ class EngineAnalysisActivity : Activity() {
         AutoOrderDemoClick.log(applicationContext, "SESI", if (live) "MULAI (RIIL)" else "MULAI")
         autoLabel()
         autoScan()
-    }
-
-    /** Dialog konfirmasi RIIL: batas ditentukan pengguna, harus mengetik RIIL. Batas tidak punya nilai bawaan. */
-    private fun confirmLiveStart(sequence: List<Long>) {
-        if (sequence.isEmpty()) {
-            android.widget.Toast.makeText(this, "Urutan nominal belum valid.", android.widget.Toast.LENGTH_LONG).show()
-            return
-        }
-        val worst = AutoOrderLiveGuard.worstCase(sequence)
-        fun field(hint: String, key: String) = android.widget.EditText(this).apply {
-            this.hint = hint
-            inputType = android.text.InputType.TYPE_CLASS_NUMBER
-            prefs.getLong(key, 0L).takeIf { it > 0L }?.let { setText(it.toString()) }
-        }
-        val maxStake = field("Batas nominal per order (Rp)", "live_max_stake")
-        val maxSession = field("Batas rugi per sesi (Rp)", "live_max_session_loss")
-        val maxDaily = field("Batas rugi per hari (Rp)", "live_max_daily_loss")
-        val confirm = android.widget.EditText(this).apply { hint = "Ketik ${AutoOrderLiveGuard.CONFIRM_WORD} untuk melanjutkan" }
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(8), dp(16), 0)
-            addView(maxStake); addView(maxSession); addView(maxDaily); addView(confirm)
-        }
-        val dialog = android.app.AlertDialog.Builder(this)
-            .setTitle("MULAI SEMI-OTOMATIS RIIL")
-            .setView(ScrollView(this).apply { addView(box) })
-            .setMessage("Ini memakai UANG SUNGGUHAN. Setiap KALAH menaikkan nominal ke kolom berikutnya. " +
-                "Kerugian terburuk satu sesi (semua kolom kalah): ${DailyProfit.rupiah(worst)}. " +
-                "Kerugian tidak dijamin kembali oleh kolom berikutnya. Isi batas, lalu ketik ${AutoOrderLiveGuard.CONFIRM_WORD}.")
-            .setPositiveButton("MULAI", null)
-            .setNegativeButton("BATAL", null)
-            .create()
-        dialog.setOnShowListener {
-            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val limits = AutoOrderLiveGuard.Limits(
-                    maxStake.text.toString().toLongOrNull() ?: 0L,
-                    maxSession.text.toString().toLongOrNull() ?: 0L,
-                    maxDaily.text.toString().toLongOrNull() ?: 0L)
-                val problem = when {
-                    confirm.text.toString().trim() != AutoOrderLiveGuard.CONFIRM_WORD ->
-                        "Ketik ${AutoOrderLiveGuard.CONFIRM_WORD} untuk konfirmasi."
-                    else -> AutoOrderLiveGuard.checkStart(sequence, limits, liveDailyTotal())
-                }
-                if (problem != null) {
-                    android.widget.Toast.makeText(this, problem, android.widget.Toast.LENGTH_LONG).show()
-                    return@setOnClickListener
-                }
-                prefs.edit().putLong("live_max_stake", limits.maxStake)
-                    .putLong("live_max_session_loss", limits.maxSessionLoss)
-                    .putLong("live_max_daily_loss", limits.maxDailyLoss).apply()
-                liveLimits = limits
-                dialog.dismiss()
-                autoStart(live = true)
-            }
-        }
-        dialog.show()
     }
 
     private fun autoScan() {
@@ -990,7 +934,12 @@ class EngineAnalysisActivity : Activity() {
                     DailyProfit.reached(liveDailyTotal(), dailyTarget()) -> android.widget.Toast.makeText(
                         this@EngineAnalysisActivity, "Target hari ini sudah tercapai.",
                         android.widget.Toast.LENGTH_LONG).show()
-                    else -> confirmLiveStart(currentSequence)
+                    else -> {
+                        val limits = liveLimits
+                        val problem = if (limits == null) "Isi batas kerugian RIIL terlebih dahulu." else AutoOrderLiveGuard.checkStart(currentSequence, limits, liveDailyTotal())
+                        if (problem != null) android.widget.Toast.makeText(this@EngineAnalysisActivity, problem, android.widget.Toast.LENGTH_LONG).show()
+                        else autoStart(live = true)
+                    }
                 }
             }
         }
@@ -1016,6 +965,24 @@ class EngineAnalysisActivity : Activity() {
                 }
             })
         })
+        amountControls.addView(android.widget.EditText(this).apply {
+            textSize = 12f
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.GRAY)
+            hint = "Batas kerugian RIIL (Rp)"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            prefs.getLong("live_max_loss", 0L).takeIf { it > 0L }?.let { setText(it.toString()) }
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
+                override fun afterTextChanged(s: android.text.Editable?) {
+                    val value = s?.toString()?.toLongOrNull() ?: 0L
+                    prefs.edit().putLong("live_max_loss", value).apply()
+                    liveLimits = value.takeIf { it > 0L }?.let { AutoOrderLiveGuard.Limits(it) }
+                }
+            })
+        })
+
         refreshDaily()
         AutoOrderDemoClick.clockLeadMillis = prefs.getLong("clock_lead_millis", 1_000L)
         amountControls.addView(Button(this).apply {
