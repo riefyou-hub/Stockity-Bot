@@ -49,9 +49,14 @@ jobs:
           test -s "$RUNNER_TEMP/release-key.jks"
       - name: Verify external signal dialog matches internal layout contract
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || 'ae8da149842722fee416be94dc5e4a7e7f7d6311' }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           set -euo pipefail
+          if [[ -z "${BASE_SHA:-}" ]]; then
+            git fetch origin "$BASE_BRANCH"
+            BASE_SHA="$(git rev-parse "origin/$BASE_BRANCH")"
+          fi
           if [[ "$GITHUB_REF_NAME" == "fix/internal-csv-audit-v0538" || "${GITHUB_HEAD_REF:-}" == "fix/internal-csv-audit-v0538" || "$GITHUB_REF_NAME" == "fix/internal-market-reader-v0540" || "${GITHUB_HEAD_REF:-}" == "fix/internal-market-reader-v0540" || "$GITHUB_REF_NAME" == "fix/internal-market-reader-v0541" || "${GITHUB_HEAD_REF:-}" == "fix/internal-market-reader-v0541" || "$GITHUB_REF_NAME" == "fix/internal-market-diagnostics-dialog-v0542" || "${GITHUB_HEAD_REF:-}" == "fix/internal-market-diagnostics-dialog-v0542" || "$GITHUB_REF_NAME" == "feature/automatic-calculator-v0556" || "${GITHUB_HEAD_REF:-}" == "feature/automatic-calculator-v0556" || "$GITHUB_REF_NAME" == "fix/automatic-calculator-v0557" || "${GITHUB_HEAD_REF:-}" == "fix/automatic-calculator-v0557" || "$GITHUB_REF_NAME" == "fix/automatic-calculator-v0558" || "${GITHUB_HEAD_REF:-}" == "fix/automatic-calculator-v0558" || "$GITHUB_REF_NAME" == "feature/riefyou-identity-v0559" || "${GITHUB_HEAD_REF:-}" == "feature/riefyou-identity-v0559" || "$GITHUB_REF_NAME" == "fix/internal-browser-keep-screen-on-v0560" || "${GITHUB_HEAD_REF:-}" == "fix/internal-browser-keep-screen-on-v0560" ]]; then
             git diff --exit-code 8f06c02c7e9b9823562caffc2a38a10a4f8f9c6d HEAD -- app/src/main/java/com/trades84/botstockity/OverlayService.kt
           else
