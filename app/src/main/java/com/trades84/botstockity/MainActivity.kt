@@ -460,6 +460,34 @@ class MainActivity : Activity() {
         refreshSimulationLog()
         settingsSections.add(simulationSection)
 
+        val weightSection = sectionBox("BOBOT ADAPTIF ENGINE")
+        val enginePrefs = getSharedPreferences("engine_analysis_state", MODE_PRIVATE)
+        val weightInfo = label("", 11, muted)
+        fun refreshWeightInfo() {
+            weightInfo.text = "Sampel WIN/LOSS tersimpan: ${AdaptiveFactorWeights.sampleCount(enginePrefs)}"
+        }
+        var resetArmed = false
+        lateinit var resetButton: Button
+        resetButton = actionButton("RESET BOBOT") {
+            if (!resetArmed) {
+                // Ketuk dua kali agar tidak terhapus tanpa sengaja.
+                resetArmed = true
+                resetButton.text = "KETUK LAGI UNTUK HAPUS"
+                resetButton.postDelayed({ resetArmed = false; resetButton.text = "RESET BOBOT" }, 4_000L)
+            } else {
+                resetArmed = false
+                enginePrefs.edit().remove("adaptive_engine_factor_history_v1")
+                    .remove("adaptive_engine_pending_scan_v1").apply()
+                resetButton.text = "RESET BOBOT"
+                refreshWeightInfo()
+            }
+        }
+        weightSection.addView(weightInfo)
+        weightSection.addView(actionButton("MUAT ULANG JUMLAH SAMPEL") { refreshWeightInfo() })
+        weightSection.addView(resetButton)
+        refreshWeightInfo()
+        settingsSections.add(weightSection)
+
         // Migrasi preferensi lama tetap dijalankan agar nilai tersimpan tetap kompatibel
         // dengan pengaturan umur candle/kedaluwarsa pada dialog sinyal INTERNAL dan EKSTERNAL.
         val validityPrefs = getSharedPreferences("signal_validity_settings", MODE_PRIVATE)
