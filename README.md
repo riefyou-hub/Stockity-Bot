@@ -1,7 +1,7 @@
 # Stockity Bot
 
 **Made by RiefYou**  
-Versi aplikasi: **v0.25** (`versionCode: 576`; versi sebelumnya v0.24 / 575).
+Versi aplikasi: **v0.25**. Build lokal memakai `versionCode` bawaan 576; GitHub Actions yang sudah ada menetapkan `versionCode` otomatis berdasarkan nomor run.
 
 Aplikasi Android berbasis Kotlin untuk panel mengambang, pembacaan nama market/payout melalui Android AccessibilityService, dan tangkapan layar yang diminta secara manual.
 
