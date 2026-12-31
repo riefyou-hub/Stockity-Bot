@@ -220,7 +220,13 @@ class Mt5FloatingPanelService : Service() {
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas); val l=dp(3).toFloat(); val t=dp(3).toFloat(); val r=width-dp(3).toFloat(); val b=height-dp(3).toFloat()
             when(kind) {
-                "pair" -> { val path=Path().apply { moveTo((l+r)/2,t); lineTo(r,(t+b)/2); lineTo((l+r)/2,b); lineTo(l,(t+b)/2); close() }; canvas.drawPath(path,p); canvas.drawLine((l+r)/2,t+dp(4),(l+r)/2,b-dp(4),p) }
+                "pair" -> {
+                    val w=dp(5).toFloat(); val mid=(l+r)/2f
+                    val top=Path().apply { moveTo(mid,t); lineTo(r,t+dp(5)); lineTo(mid,t+dp(10)); lineTo(l,t+dp(5)); close() }
+                    canvas.drawPath(top,p)
+                    canvas.drawLine(l,t+dp(9),mid,t+dp(14),p); canvas.drawLine(mid,t+dp(14),r,t+dp(9),p)
+                    canvas.drawLine(l,t+dp(13),mid,t+dp(18),p); canvas.drawLine(mid,t+dp(18),r,t+dp(13),p)
+                }
                 "tf" -> { canvas.drawCircle((l+r)/2,(t+b)/2,dp(7).toFloat(),p); canvas.drawLine((l+r)/2,(t+b)/2,(l+r)/2,t+dp(4),p); canvas.drawLine((l+r)/2,(t+b)/2,r-dp(4),(t+b)/2,p) }
                 "trend" -> { val path=Path().apply { moveTo(l,b-dp(2)); lineTo(l+dp(5),b-dp(7)); lineTo(l+dp(9),b-dp(5)); lineTo(r,t+dp(1)) }; canvas.drawPath(path,p); canvas.drawLine(r-dp(5),t+dp(1),r,t+dp(1),p) }
                 else -> { for(i in 0..3) { val x=l+i*dp(4); val h=dp(5+i*3).toFloat(); canvas.drawRect(x,b-h,x+dp(2),b,p) } }
