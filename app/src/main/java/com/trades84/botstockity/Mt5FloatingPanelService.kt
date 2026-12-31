@@ -23,6 +23,7 @@ class Mt5FloatingPanelService : Service() {
     private lateinit var wm: WindowManager
     private var panel: View? = null
     private var mode = FULL
+    private var restoreMode = FULL
     private var tab = "Analisis"
 
     override fun onCreate() { super.onCreate(); wm = getSystemService(WINDOW_SERVICE) as WindowManager }
@@ -52,9 +53,31 @@ class Mt5FloatingPanelService : Service() {
         }
     }
 
-    private fun bubble() = label("⑤\nMT5", 18, CYAN, true).apply {
-        gravity = Gravity.CENTER; setPadding(18, 14, 18, 14); background = bg(DARK, 60, CYAN, 2)
-        setOnClickListener { mode = COMPACT; render() }; drag()
+    private fun bubble() = MiniBubble().apply {
+        contentDescription = "MT5 Floating Panel — kembali ke panel"
+        setOnClickListener { mode = restoreMode; render() }
+        drag()
+    }
+
+    private inner class MiniBubble : View(this@Mt5FloatingPanelService) {
+        private val p=Paint(3)
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val d=minOf(width,height).toFloat(); val cx=width/2f; val cy=height/2f
+            p.style=Paint.Style.FILL; p.color=DARK
+            canvas.drawCircle(cx,cy,d*.48f,p)
+            p.style=Paint.Style.STROKE; p.strokeWidth=dp(2).toFloat(); p.color=CYAN
+            canvas.drawCircle(cx,cy,d*.48f,p)
+            val colors=listOf(Color.rgb(255,205,0),Color.rgb(0,145,240),Color.rgb(0,205,112),Color.rgb(0,125,210),Color.rgb(255,175,0))
+            val offsets=listOf(-.23f to .08f,.21f to .10f,-.03f to -.25f,.02f to .25f,.25f to -.12f)
+            p.style=Paint.Style.FILL
+            offsets.forEachIndexed { i,o -> p.color=colors[i]; canvas.drawCircle(cx+o.first*d*.58f,cy-d*.02f+o.second*d*.62f,d*.105f,p) }
+            p.color=WHITE; canvas.drawCircle(cx,cy-d*.025f,d*.145f,p)
+            p.color=DARK; p.textAlign=Paint.Align.CENTER; p.typeface=Typeface.create("sans-serif-black",Typeface.BOLD); p.textSize=d*.19f
+            canvas.drawText("5",cx,cy+d*.045f,p)
+            p.color=WHITE; p.textSize=d*.19f; p.typeface=Typeface.DEFAULT_BOLD
+            canvas.drawText("MT5",cx,cy+d*.37f,p)
+        }
     }
 
     private fun compact() = row().apply {
@@ -71,9 +94,9 @@ class Mt5FloatingPanelService : Service() {
                 addView(CompactStrength(), LinearLayout.LayoutParams(dp(58), dp(23)))
             })
         }, LinearLayout.LayoutParams(0, -1, 1f).apply { leftMargin = dp(4) })
-        addView(compactButton("⛶") { mode = FULL; render() })
+        addView(compactButton("⛶") { restoreMode = COMPACT; mode = FULL; render() })
         addView(spaceW(2))
-        addView(compactButton("×") { mode = MIN; render() })
+        addView(compactButton("×") { restoreMode = COMPACT; mode = MIN; render() })
         drag()
     }
 
@@ -129,8 +152,8 @@ class Mt5FloatingPanelService : Service() {
                 addView(label("MT5 FLOATING PANEL", 17, WHITE, true))
                 addView(label("MetaTrader 5 • Floating Assistant", 12, WHITE))
             }, LinearLayout.LayoutParams(0, dp(48), 1f))
-            addView(headerButton("⛶") { mode = COMPACT; render() })
-            addView(headerButton("—") { mode = MIN; render() })
+            addView(headerButton("⛶") { restoreMode = FULL; mode = COMPACT; render() })
+            addView(headerButton("—") { restoreMode = FULL; mode = MIN; render() })
             addView(headerButton("×") { stopSelf() })
         }
         root.addView(header)
@@ -492,17 +515,20 @@ class Mt5FloatingPanelService : Service() {
     private fun dp(v: Int) = (v * resources.displayMetrics.density + 0.5f).toInt()
 
     private fun View.drag() {
-        var x0 = 0f; var y0 = 0f; var px = 0; var py = 0
-        setOnTouchListener { view, event ->
-            val params = view.layoutParams as? WindowManager.LayoutParams ?: return@setOnTouchListener false
-            when (event.action) {
-                MotionEvent.ACTION_DOWN -> { x0 = event.rawX; y0 = event.rawY; px = params.x; py = params.y; true }
+        var x0=0f; var y0=0f; var px=0; var py=0; var moved=false
+        setOnTouchListener { view,event ->
+            val params=view.layoutParams as? WindowManager.LayoutParams ?: return@setOnTouchListener false
+            when(event.action) {
+                MotionEvent.ACTION_DOWN -> { x0=event.rawX; y0=event.rawY; px=params.x; py=params.y; moved=false; true }
                 MotionEvent.ACTION_MOVE -> {
-                    params.x = px + (x0 - event.rawX).toInt()
-                    params.y = py + (event.rawY - y0).toInt()
-                    runCatching { wm.updateViewLayout(view, params) }; true
+                    val dx=event.rawX-x0; val dy=event.rawY-y0
+                    if(kotlin.math.abs(dx)>dp(5)||kotlin.math.abs(dy)>dp(5)) moved=true
+                    if(moved) { params.x=px+(x0-event.rawX).toInt(); params.y=py+(event.rawY-y0).toInt(); runCatching { wm.updateViewLayout(view,params) } }
+                    true
                 }
-                else -> true
+                MotionEvent.ACTION_UP -> { if(!moved) view.performClick(); true }
+                MotionEvent.ACTION_CANCEL -> true
+                else -> false
             }
         }
     }
