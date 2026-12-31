@@ -551,6 +551,15 @@ class MainActivity : Activity() {
                     Uri.parse("package:" + packageName)))
             }
         })
+        panelSection.addView(actionButton("PANEL MT5 FLOATING") {
+            if (Settings.canDrawOverlays(this@MainActivity)) {
+                startService(Intent(this@MainActivity, Mt5FloatingPanelService::class.java)
+                    .putExtra(Mt5FloatingPanelService.EXTRA_MODE, Mt5FloatingPanelService.FULL))
+            } else {
+                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:" + packageName)))
+            }
+        })
         panelSection.addView(actionButton("ENGINE ANALYSIS") {
             // Engine berjalan sebagai overlay transparan di atas WebView Stockity yang sama.
             // Pastikan host browser aktif dahulu; halaman Strategi sendiri menyembunyikan browser.
