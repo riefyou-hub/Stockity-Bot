@@ -216,8 +216,8 @@ class MainActivity : Activity() {
                     const pageText=String(document.body?.innerText||'').replace(/\s+/g,' ').trim();
                     const demo=/\bAkun\s+demo\b/i.test(pageText);
                     const real=/\bAkun\s+(?:real|riil)\b/i.test(pageText);
-                    if(url.origin!=='https://stockitymob.com'||url.pathname!=='/trading'||!demo||real){
-                      report(false,'',url.origin!=='https://stockitymob.com'||url.pathname!=='/trading'?'wrong-page':'demo-account-not-confirmed');return 'rejected';
+                    if(url.origin!=='https://stockitymob.com'||url.pathname!=='/trading'||demo===real){
+                      report(false,'',url.origin!=='https://stockitymob.com'||url.pathname!=='/trading'?'wrong-page':'account-not-confirmed');return 'rejected';
                     }
                     const inputs=[...document.querySelectorAll('way-input-controls.amount input')].filter(visible);
                     if(inputs.length!==1){report(false,'','visible-selector-count-'+inputs.length);return 'rejected';}
