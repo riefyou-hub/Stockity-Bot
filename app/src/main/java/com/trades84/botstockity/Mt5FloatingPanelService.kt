@@ -37,7 +37,8 @@ class Mt5FloatingPanelService : Service() {
         val v = when (mode) { MIN -> bubble(); COMPACT -> compact(); else -> full() }
         panel = v
         val p = WindowManager.LayoutParams(
-            if (mode == FULL) -1 else -2, if (mode == FULL) -1 else -2,
+            if (mode == FULL) -1 else if (mode == COMPACT) dp(220) else -2,
+            if (mode == FULL) -1 else if (mode == COMPACT) dp(54) else -2,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             android.graphics.PixelFormat.TRANSLUCENT
@@ -57,15 +58,65 @@ class Mt5FloatingPanelService : Service() {
     }
 
     private fun compact() = row().apply {
-        background = bg(DARK, 18, CYAN, 2); setPadding(10, 8, 8, 8)
-        addView(label("⑤", 25, CYAN, true))
+        background = bg(DARK, 22, CYAN, 2)
+        setPadding(dp(5), dp(3), dp(4), dp(3))
+        gravity = Gravity.CENTER_VERTICAL
+        addView(CompactLogo(), LinearLayout.LayoutParams(dp(30), dp(30)))
         addView(col().apply {
-            addView(label("EURUSD     M1       78%", 13, WHITE, true))
-            addView(label("BUY   ▂▅▆▇", 19, GREEN, true))
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        addView(btn("⛶") { mode = FULL; render() })
-        addView(btn("×") { mode = MIN; render() })
+            gravity = Gravity.CENTER_VERTICAL
+            addView(label("EURUSD     M1      78%", 12, WHITE, true))
+            addView(row().apply {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(label("BUY", 17, GREEN, true))
+                addView(CompactStrength(), LinearLayout.LayoutParams(dp(58), dp(23)))
+            })
+        }, LinearLayout.LayoutParams(0, -1, 1f).apply { leftMargin = dp(4) })
+        addView(compactButton("⛶") { mode = FULL; render() })
+        addView(spaceW(2))
+        addView(compactButton("×") { mode = MIN; render() })
         drag()
+    }
+
+    private fun compactButton(text: String, click: () -> Unit) = label(text, 17, WHITE, true).apply {
+        gravity = Gravity.CENTER
+        layoutParams = LinearLayout.LayoutParams(dp(30), dp(34))
+        background = bg(BUTTON, 9, BORDER, 1)
+        setOnClickListener { click() }
+    }
+
+    private inner class CompactLogo : View(this@Mt5FloatingPanelService) {
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val d=minOf(width,height).toFloat()
+            val p=Paint(3)
+            p.color=CYAN; p.style=Paint.Style.STROKE; p.strokeWidth=dp(2).toFloat()
+            canvas.drawCircle(width/2f,height/2f,d*.48f,p)
+            val s=d*.72f; val x=(width-s)/2f; val y=(height-s)/2f
+            canvas.save(); canvas.translate(x,y); canvas.scale(s/width,s/height)
+            // Draw the MT5 mark in a compact circular badge.
+            val cx=width/2f; val cy=height/2f
+            p.style=Paint.Style.FILL
+            val colors=listOf(Color.rgb(255,205,0),Color.rgb(0,145,240),Color.rgb(0,205,112),Color.rgb(0,125,210))
+            val offsets=listOf(-.24f to .08f,.22f to .10f,-.03f to -.24f,.02f to .24f)
+            offsets.forEachIndexed { i,o -> p.color=colors[i]; canvas.drawCircle(cx+o.first*width,cy+o.second*height,width*.15f,p) }
+            p.color=WHITE; canvas.drawCircle(cx,cy,width*.18f,p)
+            p.color=DARK; p.textAlign=Paint.Align.CENTER; p.typeface=Typeface.DEFAULT_BOLD; p.textSize=width*.27f
+            canvas.drawText("5",cx,cy+width*.10f,p)
+            canvas.restore()
+        }
+    }
+
+    private inner class CompactStrength : View(this@Mt5FloatingPanelService) {
+        private val p=Paint(3)
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val hs=listOf(7,10,13,16,19); val bw=dp(6).toFloat(); val gap=dp(2).toFloat()
+            hs.forEachIndexed { i,h ->
+                p.color=GREEN
+                val left=i*(bw+gap)
+                canvas.drawRoundRect(left,height-dp(h).toFloat(),left+bw,height.toFloat(),dp(1).toFloat(),dp(1).toFloat(),p)
+            }
+        }
     }
 
     private fun full(): View {
