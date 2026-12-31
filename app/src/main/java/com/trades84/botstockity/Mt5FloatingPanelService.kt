@@ -38,14 +38,15 @@ class Mt5FloatingPanelService : Service() {
         val v = when (mode) { MIN -> bubble(); COMPACT -> compact(); else -> full() }
         panel = v
         val p = WindowManager.LayoutParams(
-            if (mode == FULL) -1 else if (mode == COMPACT) dp(220) else -2,
-            if (mode == FULL) -1 else if (mode == COMPACT) dp(54) else -2,
+            if (mode == FULL) -1 else if (mode == COMPACT) dp(220) else dp(76),
+            if (mode == FULL) -1 else if (mode == COMPACT) dp(54) else dp(76),
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             android.graphics.PixelFormat.TRANSLUCENT
         ).apply {
-            gravity = if (mode == FULL) Gravity.TOP or Gravity.START else Gravity.TOP or Gravity.END
-            x = 12; y = if (mode == FULL) 0 else 80
+            gravity = Gravity.TOP or Gravity.START
+            x = if (mode == MIN) (resources.displayMetrics.widthPixels - dp(88)).coerceAtLeast(dp(8)) else dp(12)
+            y = if (mode == FULL) 0 else dp(80)
         }
         runCatching { wm.addView(v, p) }.onFailure {
             Toast.makeText(this, "Izinkan tampil di atas aplikasi lain untuk panel MT5", Toast.LENGTH_LONG).show()
@@ -523,7 +524,7 @@ class Mt5FloatingPanelService : Service() {
                 MotionEvent.ACTION_MOVE -> {
                     val dx=event.rawX-x0; val dy=event.rawY-y0
                     if(kotlin.math.abs(dx)>dp(5)||kotlin.math.abs(dy)>dp(5)) moved=true
-                    if(moved) { params.x=px+(x0-event.rawX).toInt(); params.y=py+(event.rawY-y0).toInt(); runCatching { wm.updateViewLayout(view,params) } }
+                    if(moved) { params.x=(px+(event.rawX-x0).toInt()).coerceIn(0,(resources.displayMetrics.widthPixels-view.width).coerceAtLeast(0)); params.y=(py+(event.rawY-y0).toInt()).coerceIn(0,(resources.displayMetrics.heightPixels-view.height).coerceAtLeast(0)); runCatching { wm.updateViewLayout(view,params) } }
                     true
                 }
                 MotionEvent.ACTION_UP -> { if(!moved) view.performClick(); true }
