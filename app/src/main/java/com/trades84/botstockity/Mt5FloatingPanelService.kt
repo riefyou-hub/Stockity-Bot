@@ -102,11 +102,11 @@ class Mt5FloatingPanelService : Service() {
                 root.addView(controlCard())
                 root.addView(space(8))
                 root.addView(row().apply {
-                    addView(btn("▶  Scan") { inactive() }, LinearLayout.LayoutParams(0, dp(52), 1f))
+                    addView(toolActionButton("Scan", "scan") { inactive() }, LinearLayout.LayoutParams(0, dp(52), 1f))
                     addView(spaceW(7))
-                    addView(btn("⟳  Auto") { inactive() }, LinearLayout.LayoutParams(0, dp(52), 1f))
+                    addView(toolActionButton("Auto", "auto") { inactive() }, LinearLayout.LayoutParams(0, dp(52), 1f))
                     addView(spaceW(7))
-                    addView(btn("■  Stop") { inactive() }, LinearLayout.LayoutParams(0, dp(52), 1f))
+                    addView(toolActionButton("Stop", "stop") { inactive() }, LinearLayout.LayoutParams(0, dp(52), 1f))
                 })
             }
             "Order" -> root.addView(infoCard("ORDER MT5", "Koneksi akun MT5 belum diaktifkan.\nTampilan order akan tersedia setelah sumber data terhubung."))
@@ -185,7 +185,10 @@ class Mt5FloatingPanelService : Service() {
                     addView(label(item.first, 12, WHITE))
                     addView(row().apply {
                         background = bg(PANEL, 7, BORDER, 1)
-                        addView(label(item.second, 14, WHITE, true), LinearLayout.LayoutParams(0, dp(36), 1f))
+                        addView(label(item.second, 16, WHITE, true).apply {
+                            gravity = Gravity.CENTER
+                            setPadding(dp(3), 0, dp(3), 0)
+                        }, LinearLayout.LayoutParams(0, dp(38), 1f))
                         addView(controlStep("−") { inactive() })
                         addView(controlStep("+") { inactive() })
                     })
@@ -308,11 +311,27 @@ class Mt5FloatingPanelService : Service() {
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             val s=minOf(width,height).toFloat(); val cx=width/2f; val cy=height/2f
-            val dots=listOf(Triple(-.22f,.12f,Color.rgb(255,205,0)),Triple(.20f,.15f,Color.rgb(0,145,240)),Triple(-.02f,-.25f,Color.rgb(0,190,105)),Triple(.02f,.27f,Color.rgb(0,125,210)),Triple(.25f,-.12f,Color.rgb(255,180,0)))
-            dots.forEach { (x,y,color) -> paint.color=color; paint.style=Paint.Style.FILL; canvas.drawCircle(cx+x*s,cy+y*s,s*.19f,paint) }
-            paint.color=Color.WHITE; canvas.drawCircle(cx,cy,s*.23f,paint)
-            paint.color=Color.rgb(12,35,55); paint.textAlign=Paint.Align.CENTER; paint.typeface=Typeface.DEFAULT_BOLD; paint.textSize=s*.36f
-            canvas.drawText("5",cx,cy+s*.13f,paint)
+            paint.style=Paint.Style.FILL
+            paint.setShadowLayer(s*.06f,0f,s*.025f,Color.BLACK)
+            val petals=listOf(
+                Triple(-.28f,.10f,Color.rgb(255,205,0)),
+                Triple(.25f,.12f,Color.rgb(0,145,240)),
+                Triple(-.04f,-.29f,Color.rgb(0,205,112)),
+                Triple(.02f,.29f,Color.rgb(0,125,210)),
+                Triple(.30f,-.13f,Color.rgb(255,175,0))
+            )
+            petals.forEach { (x,y,color) ->
+                paint.color=color
+                canvas.drawCircle(cx+x*s,cy+y*s,s*.205f,paint)
+                paint.color=Color.argb(85,255,255,255)
+                canvas.drawCircle(cx+x*s-s*.045f,cy+y*s-s*.055f,s*.07f,paint)
+            }
+            paint.clearShadowLayer()
+            paint.color=Color.WHITE
+            canvas.drawCircle(cx,cy,s*.255f,paint)
+            paint.color=Color.rgb(12,35,55); paint.textAlign=Paint.Align.CENTER
+            paint.typeface=Typeface.create("sans-serif-black",Typeface.BOLD); paint.textSize=s*.38f
+            canvas.drawText("5",cx,cy+s*.135f,paint)
         }
     }
 
@@ -351,6 +370,39 @@ class Mt5FloatingPanelService : Service() {
                 if (selected) CYAN else BORDER, 1)
             setOnClickListener { click() }
         }
+
+    private fun toolActionButton(title: String, kind: String, click: () -> Unit) = row().apply {
+        gravity = Gravity.CENTER
+        background = bg(BUTTON, 9, BORDER, 1)
+        addView(ToolActionGlyph(kind), LinearLayout.LayoutParams(dp(20), dp(20)))
+        addView(label(title, 15, WHITE, true).apply { setPadding(dp(5),0,0,0) })
+        setOnClickListener { click() }
+    }
+
+    private inner class ToolActionGlyph(private val kind: String) : View(this@Mt5FloatingPanelService) {
+        private val p=Paint(3).apply { color=WHITE; style=Paint.Style.STROKE; strokeWidth=dp(2).toFloat(); strokeCap=Paint.Cap.ROUND; strokeJoin=Paint.Join.ROUND }
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val cx=width/2f; val cy=height/2f; val r=dp(7).toFloat()
+            when(kind) {
+                "scan" -> {
+                    val path=Path().apply { moveTo(cx-r,cy-r); lineTo(cx+r,cy); lineTo(cx-r,cy+r); close() }
+                    p.style=Paint.Style.FILL; canvas.drawPath(path,p); p.style=Paint.Style.STROKE
+                }
+                "auto" -> {
+                    val rect=RectF(cx-r,cy-r,cx+r,cy+r)
+                    canvas.drawArc(rect,35f,285f,false,p)
+                    canvas.drawLine(cx+r-dp(1),cy-r-dp(1),cx+r,cy-dp(5),p)
+                    canvas.drawLine(cx+r-dp(1),cy-r-dp(1),cx+r-dp(6),cy-r+dp(1),p)
+                }
+                else -> {
+                    p.style=Paint.Style.FILL
+                    canvas.drawRect(cx-r*.7f,cy-r*.7f,cx+r*.7f,cy+r*.7f,p)
+                    p.style=Paint.Style.STROKE
+                }
+            }
+        }
+    }
 
     private fun actionButton(text: String, color: Int, click: () -> Unit) =
         label(text, 22, WHITE, true).apply {
