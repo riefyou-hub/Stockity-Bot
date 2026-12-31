@@ -213,9 +213,9 @@ class MainActivity : Activity() {
                     };
                     // Header Stockity tersusun dari beberapa elemen bersarang.
                     // Validasi teks halaman agar tidak gagal karena beberapa ancestor cocok.
-                    const pageText=String(document.body?.innerText||'').replace(/\\s+/g,' ').trim();
-                    const demo=/\\bAkun\\s+demo\\b/i.test(pageText);
-                    const real=/\\bAkun\\s+(?:real|riil)\\b/i.test(pageText);
+                    const pageText=String(document.body?.innerText||'').replace(/\s+/g,' ').trim();
+                    const demo=/\bAkun\s+demo\b/i.test(pageText);
+                    const real=/\bAkun\s+(?:real|riil)\b/i.test(pageText);
                     if(url.origin!=='https://stockitymob.com'||url.pathname!=='/trading'||!demo||real){
                       report(false,'',url.origin!=='https://stockitymob.com'||url.pathname!=='/trading'?'wrong-page':'demo-account-not-confirmed');return 'rejected';
                     }
@@ -239,7 +239,7 @@ class MainActivity : Activity() {
                       const current=[...document.querySelectorAll('way-input-controls.amount input')].filter(visible);
                       if(current.length!==1){report(false,last,'input-replaced-or-ambiguous');return;}
                       const active=current[0];
-                      const actual=String(active.value||'').replace(/\\D/g,'');
+                      const actual=String(active.value||'').replace(/\D/g,'');
                       stable=actual===expected?stable+1:0;last=actual;checks++;
                       if(stable>=3){report(true,actual,'verified-stable');return;}
                       if(checks>=16){report(false,actual,actual===expected?'value-not-stable':'mismatch');return;}
