@@ -283,6 +283,9 @@ class StockityAccessibilityService : AccessibilityService() {
         return lastBuyTime to lastExpiryTime
     }
 
+    /** Id jendela MT5 terakhir: tetap bisa dipotret walau tertutup panel penuh. */
+    private var mt5WindowId: Int? = null
+
     /** Tangkapan untuk panel MT5: jendela MetaTrader (Android 14+) atau layar penuh. */
     fun captureMt5(callback: (Bitmap?, String?) -> Unit) {
         if (android.os.Build.VERSION.SDK_INT < 30) {
@@ -300,6 +303,7 @@ class StockityAccessibilityService : AccessibilityService() {
             }
 
             override fun onFailure(errorCode: Int) {
+                mt5WindowId = null
                 callback(null, "Tangkapan layar gagal (kode $errorCode)")
             }
         }
@@ -313,7 +317,8 @@ class StockityAccessibilityService : AccessibilityService() {
                     recycleNode(root)
                     if (name.startsWith("net.metaquotes")) { target = window.id; break }
                 }
-                val id = target
+                val id = target ?: mt5WindowId
+                mt5WindowId = id
                 if (id == null) callback(null, "Buka aplikasi MT5 di tab Chart, lalu tekan Scan")
                 else takeScreenshotOfWindow(id, mainExecutor, result)
             } else {

@@ -147,29 +147,36 @@ class Mt5FloatingPanelService : Service() {
         }
         scanning = true
         val id = ++scanId
-        // Panel disembunyikan sebentar supaya chart di bawahnya terlihat utuh.
-        // Android 14+ menangkap jendela MT5 saja, jadi panel kecil tidak perlu disembunyikan.
-        val hide = android.os.Build.VERSION.SDK_INT < 34 || mode == FULL
-        if (hide) {
-            panel?.let { runCatching { wm.removeView(it) } }
-            panel = null
-        } else {
+        // Android 14+ memotret jendela MT5 saja: panel tidak perlu dilepas, jadi tidak berkedip.
+        if (android.os.Build.VERSION.SDK_INT >= 34) {
             status = "Scan berjalan..."
+            if (mode != MIN) render()
+            capture(reader, id, hidden = false)
+        } else hideAndCapture(reader, id)
+    }
+
+    /** Cara lama (berkedip): hanya untuk Android < 14, atau cadangan bila jendela MT5 tidak ditemukan. */
+    private fun hideAndCapture(reader: StockityAccessibilityService, id: Int) {
+        panel?.let { runCatching { wm.removeView(it) } }
+        panel = null
+        handler.postDelayed({ capture(reader, id, hidden = true) }, 450L)
+    }
+
+    private fun capture(reader: StockityAccessibilityService, id: Int, hidden: Boolean) {
+        reader.captureMt5 { bitmap, error ->
+            if (bitmap == null) {
+                if (!hidden && mode == FULL && id == scanId) hideAndCapture(reader, id)
+                else finishScan(id, null, error ?: "Tangkapan kosong", null)
+            } else Thread {
+                val outcome = runCatching { analyzeBitmap(bitmap) }
+                readTitle(bitmap)
+                handler.post {
+                    val value = outcome.getOrNull()
+                    if (value == null) finishScan(id, null, "Gagal menganalisis gambar", null)
+                    else finishScan(id, value.first, value.second, value.third)
+                }
+            }.start()
         }
-        handler.postDelayed({
-            reader.captureMt5 { bitmap, error ->
-                if (bitmap == null) finishScan(id, null, error ?: "Tangkapan kosong", null)
-                else Thread {
-                    val outcome = runCatching { analyzeBitmap(bitmap) }
-                    readTitle(bitmap)
-                    handler.post {
-                        val value = outcome.getOrNull()
-                        if (value == null) finishScan(id, null, "Gagal menganalisis gambar", null)
-                        else finishScan(id, value.first, value.second, value.third)
-                    }
-                }.start()
-            }
-        }, if (hide) 450L else 0L)
     }
 
     /** Dipanggil di thread latar. Judul chart berada di kiri atas, di bawah toolbar. */
@@ -311,9 +318,7 @@ class Mt5FloatingPanelService : Service() {
     }
 
     private fun render() {
-        val old = panel
         val v = when (mode) { MIN -> bubble(); COMPACT -> compact(); else -> full() }
-        panel = v
         val p = WindowManager.LayoutParams(
             if (mode == FULL) -1 else if (mode == COMPACT) dp(280) else dp(76),
             if (mode == FULL) -1 else if (mode == COMPACT) dp(54) else dp(76),
@@ -325,7 +330,19 @@ class Mt5FloatingPanelService : Service() {
             x = if (mode == MIN) (resources.displayMetrics.widthPixels - dp(88)).coerceAtLeast(dp(8)) else dp(12)
             y = if (mode == FULL) 0 else dp(80)
         }
-        runCatching { wm.addView(v, p); old?.let { android.os.Handler(mainLooper).post { runCatching { wm.removeView(it) } } } }.onFailure {
+        runCatching {
+            val host = panel as? android.widget.FrameLayout
+            if (host == null) {
+                val created = android.widget.FrameLayout(this)
+                created.addView(v, android.widget.FrameLayout.LayoutParams(-1, -1))
+                wm.addView(created, p)
+                panel = created
+            } else {
+                host.removeAllViews()
+                host.addView(v, android.widget.FrameLayout.LayoutParams(-1, -1))
+                wm.updateViewLayout(host, p)
+            }
+        }.onFailure {
             Toast.makeText(this, "Izinkan tampil di atas aplikasi lain untuk panel MT5", Toast.LENGTH_LONG).show()
             stopSelf()
         }
@@ -606,8 +623,8 @@ class Mt5FloatingPanelService : Service() {
                             gravity = Gravity.CENTER
                             setPadding(dp(3), 0, dp(3), 0)
                         }, LinearLayout.LayoutParams(0, dp(38), 1f))
-                        addView(controlStep("−") { change(-1) })
-                        addView(controlStep("+") { change(1) })
+                        addView(controlStep("−") { change(-1) }.apply { setOnLongClickListener { change(-10); true } })
+                        addView(controlStep("+") { change(1) }.apply { setOnLongClickListener { change(10); true } })
                     })
                 }, LinearLayout.LayoutParams(0, -2, 1f))
             }
@@ -858,13 +875,14 @@ class Mt5FloatingPanelService : Service() {
     private fun View.drag() {
         var x0=0f; var y0=0f; var px=0; var py=0; var moved=false
         setOnTouchListener { view,event ->
-            val params=view.layoutParams as? WindowManager.LayoutParams ?: return@setOnTouchListener false
+            val host=panel ?: return@setOnTouchListener false
+            val params=host.layoutParams as? WindowManager.LayoutParams ?: return@setOnTouchListener false
             when(event.action) {
                 MotionEvent.ACTION_DOWN -> { x0=event.rawX; y0=event.rawY; px=params.x; py=params.y; moved=false; true }
                 MotionEvent.ACTION_MOVE -> {
                     val dx=event.rawX-x0; val dy=event.rawY-y0
                     if(kotlin.math.abs(dx)>dp(5)||kotlin.math.abs(dy)>dp(5)) moved=true
-                    if(moved) { params.x=(px+(event.rawX-x0).toInt()).coerceIn(0,(resources.displayMetrics.widthPixels-view.width).coerceAtLeast(0)); params.y=(py+(event.rawY-y0).toInt()).coerceIn(0,(resources.displayMetrics.heightPixels-view.height).coerceAtLeast(0)); runCatching { wm.updateViewLayout(view,params) } }
+                    if(moved) { params.x=(px+(event.rawX-x0).toInt()).coerceIn(0,(resources.displayMetrics.widthPixels-view.width).coerceAtLeast(0)); params.y=(py+(event.rawY-y0).toInt()).coerceIn(0,(resources.displayMetrics.heightPixels-view.height).coerceAtLeast(0)); runCatching { wm.updateViewLayout(host,params) } }
                     true
                 }
                 MotionEvent.ACTION_UP -> { if(!moved) view.performClick(); true }
