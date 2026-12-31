@@ -18,7 +18,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 
-/** Panel sinyal MT5: membaca layar lalu menghitung 10 faktor. Tidak mengirim order. */
+/** Panel sinyal MT5: membaca layar lalu menghitung 10 faktor. Auto Order saat ini SIMULASI (belum mengklik MT5). */
 class Mt5FloatingPanelService : Service() {
     private lateinit var wm: WindowManager
     private var panel: View? = null
@@ -34,6 +34,9 @@ class Mt5FloatingPanelService : Service() {
     private var pair: String? = null
     private var timeframe: String? = null
     private var auto = false
+    private val executor: Mt5OrderExecutor = Mt5DryRunExecutor()
+    private var orderInFlight = false
+    private val orderEvents = ArrayDeque<String>()
     private val autoTick = Runnable { scan() }
     private val recognizer by lazy {
         com.google.mlkit.vision.text.TextRecognition.getClient(
@@ -43,7 +46,7 @@ class Mt5FloatingPanelService : Service() {
     private fun toggleAuto() {
         if (auto) {
             stopAuto()
-            status = "Auto scan dimatikan"
+            status = "Auto order dimatikan"
             render()
             return
         }
@@ -52,6 +55,7 @@ class Mt5FloatingPanelService : Service() {
             return
         }
         auto = true
+        status = "Auto order aktif • SIMULASI: belum mengirim order ke MT5"
         // Panel diringkas supaya chart tetap terbaca oleh scan berikutnya.
         restoreMode = COMPACT
         mode = COMPACT
@@ -125,6 +129,10 @@ class Mt5FloatingPanelService : Service() {
         addView(label("Minimal faktor searah: ${Mt5Analysis.MINIMUM_ALIGNED} dari 10", 14, WHITE).apply {
             setPadding(0, dp(14), 0, 0)
         })
+        addView(label("Diagnostik: buka layar Order Baru di MT5, lalu tekan tombol ini.", 13, WHITE).apply {
+            setPadding(0, dp(18), 0, dp(6))
+        })
+        addView(toolActionButton("Rekam layar MT5", "scan") { dumpScreen() }, LinearLayout.LayoutParams(-1, dp(52)))
     }
 
     private fun actionColor() = when (signal?.action) { "BUY" -> GREEN; "SELL" -> RED; else -> WHITE }
@@ -216,9 +224,73 @@ class Mt5FloatingPanelService : Service() {
         preview = image
         if (auto) {
             if (result?.action == "BUY" || result?.action == "SELL") alertSignal()
+            maybeAutoOrder(result)
             scheduleAuto()
         }
         render()
+    }
+
+    private fun noteOrder(text: String) {
+        val time = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date())
+        orderEvents.addFirst("$time $text")
+        while (orderEvents.size > 30) orderEvents.removeLast()
+        status = text
+    }
+
+    private fun autoOrderState() = Mt5AutoOrderGuard.State(
+        lastCandleKey = settings().getString("ao_last_key", null),
+        lastCandleOpenMs = settings().getLong("ao_last_open", 0L),
+        day = settings().getString("ao_day", "") ?: "",
+        ordersToday = settings().getInt("ao_count", 0),
+        inFlight = orderInFlight
+    )
+
+    /** Dipanggil setelah scan otomatis: paling banyak satu order per candle, lalu dikirim ke pelaksana order. */
+    private fun maybeAutoOrder(result: Mt5Analysis.Signal?) {
+        val minutes = Mt5ChartTitle.autoMinutes(timeframe) ?: return
+        val side = result?.action
+        val now = System.currentTimeMillis()
+        val day = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(now))
+        when (val decision = Mt5AutoOrderGuard.decide(side, pair, minutes, now, day, autoOrderState())) {
+            is Mt5AutoOrderGuard.Decision.Skip -> {
+                if (side == "BUY" || side == "SELL") noteOrder("LEWAT $side: ${decision.reason}")
+            }
+            is Mt5AutoOrderGuard.Decision.Go -> {
+                val sent = Mt5AutoOrderGuard.markSent(autoOrderState(), decision, day)
+                // Disimpan DULU sebelum order dikirim: jika aplikasi mati di tengah jalan, candle ini tidak diulang.
+                settings().edit()
+                    .putString("ao_last_key", sent.lastCandleKey)
+                    .putLong("ao_last_open", sent.lastCandleOpenMs)
+                    .putString("ao_day", sent.day)
+                    .putInt("ao_count", sent.ordersToday)
+                    .commit()
+                orderInFlight = true
+                executor.execute(
+                    Mt5OrderExecutor.Request(decision.side, pair ?: "", lot() / 100.0, stopPips(), targetPips())
+                ) { outcome, message ->
+                    orderInFlight = false
+                    noteOrder(message)
+                    if (outcome == Mt5OrderExecutor.Outcome.UNKNOWN) {
+                        stopAuto()
+                        noteOrder("Auto order dihentikan: hasil order tidak pasti, cek MT5 manual")
+                    }
+                }
+            }
+        }
+    }
+
+    /** Menyalin susunan layar MT5 ke clipboard untuk diagnostik. Hanya membaca. */
+    private fun dumpScreen() {
+        val service = StockityAccessibilityService.instance
+        if (service == null) {
+            Toast.makeText(this, "Aktifkan dulu Accessibility (Pengaturan aplikasi)", Toast.LENGTH_LONG).show()
+            return
+        }
+        val text = Mt5NodeDump.dump(service)
+        runCatching { java.io.File(filesDir, "mt5_node_dump.txt").writeText(text) }
+        val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("mt5-node-dump", text))
+        Toast.makeText(this, "Tersalin (${text.length} karakter). Tempel di chat.", Toast.LENGTH_LONG).show()
     }
 
     private fun stopScan() {
@@ -335,7 +407,7 @@ class Mt5FloatingPanelService : Service() {
         }, LinearLayout.LayoutParams(0, -1, 1f).apply { leftMargin = dp(4) })
         addView(compactButton("▶") { scan() })
         addView(spaceW(2))
-        addView(compactButton("■") { stopAuto(); status = "Auto scan dimatikan"; render() })
+        addView(compactButton("■") { stopAuto(); status = "Auto order dimatikan"; render() })
         addView(spaceW(2))
         addView(compactButton("⛶") { restoreMode = COMPACT; mode = FULL; render() })
         addView(spaceW(2))
@@ -428,7 +500,8 @@ class Mt5FloatingPanelService : Service() {
             "Order" -> root.addView(infoCard("RENCANA ORDER",
                 "Sinyal: ${signal?.action ?: "belum scan"}\nPair: ${pair ?: "—"} ${timeframe ?: ""}\n" +
                     "Lot: ${lotText()}\nSL: ${stopPips()} pips\nTP: ${targetPips()} pips\n\n" +
-                    "Panel tidak mengirim order. Isi sendiri di aplikasi MT5."))
+                    "Mode Auto Order: SIMULASI (belum mengklik MT5). Isi order sendiri di aplikasi MT5.\n\n" +
+                    (if (orderEvents.isEmpty()) "Belum ada kejadian order." else orderEvents.joinToString("\n"))))
             "Setting" -> root.addView(settingCard())
             else -> {
                 val detail = signal?.let { s ->
@@ -512,11 +585,11 @@ class Mt5FloatingPanelService : Service() {
         })
         addView(row().apply {
             addView(AutoOrderSwitch(), LinearLayout.LayoutParams(dp(38), dp(24)))
-            addView(label("Auto Scan", 14, WHITE), LinearLayout.LayoutParams(0, dp(42), 1f))
+            addView(label("Auto Order", 14, WHITE), LinearLayout.LayoutParams(0, dp(42), 1f))
             addView(label(if (auto) "ON" else "OFF", 14, if (auto) GREEN else WHITE, true))
             addView(label("ⓘ", 17, WHITE, true).apply {
                 gravity = Gravity.CENTER; setPadding(dp(10), 0, dp(4), 0)
-                setOnClickListener { Toast.makeText(context, "Scan otomatis tiap candle baru. Order tetap Anda tekan sendiri.", Toast.LENGTH_LONG).show() }
+                setOnClickListener { Toast.makeText(context, "Auto Order: sinyal BUY/SELL diproses sekali per candle baru. Saat ini SIMULASI, belum mengklik MT5.", Toast.LENGTH_LONG).show() }
             })
         }.apply { setPadding(dp(10), 0, dp(10), 0); setOnClickListener { toggleAuto() } })
         addView(row().apply {
@@ -592,7 +665,7 @@ class Mt5FloatingPanelService : Service() {
             paint.color = WHITE
             canvas.drawCircle(if (auto) width - h/2f else h/2f, h/2f, h*.39f, paint)
         }
-        init { contentDescription = "Auto Scan" }
+        init { contentDescription = "Auto Order" }
     }
 
     private inner class StatusMark(private val direction: Int) : View(this@Mt5FloatingPanelService) {
