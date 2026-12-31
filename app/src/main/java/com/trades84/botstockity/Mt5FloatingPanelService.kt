@@ -71,15 +71,13 @@ class Mt5FloatingPanelService : Service() {
     private fun full(): View {
         val root = col().apply {
             background = bg(DARK, 0, CYAN, 2)
-            setPadding(dp(10), dp(10), dp(10), dp(10))
+            setPadding(dp(12), dp(10), dp(12), dp(10))
         }
         val header = row().apply {
+            addView(Mt5Logo(), LinearLayout.LayoutParams(dp(46), dp(46)))
             addView(col().apply {
-                addView(Mt5Logo(), LinearLayout.LayoutParams(dp(42), dp(42)))
-                addView(col().apply {
-                    addView(label("MT5 FLOATING PANEL", 17, WHITE, true))
-                    addView(label("MetaTrader 5 • Floating Assistant", 12, WHITE))
-                }.apply { setPadding(dp(6), 0, 0, 0) }, LinearLayout.LayoutParams(0, dp(48), 1f))
+                addView(label("MT5 FLOATING PANEL", 17, WHITE, true))
+                addView(label("MetaTrader 5 • Floating Assistant", 12, WHITE))
             }, LinearLayout.LayoutParams(0, dp(48), 1f))
             addView(headerButton("⛶") { mode = COMPACT; render() })
             addView(headerButton("—") { mode = MIN; render() })
@@ -211,7 +209,7 @@ class Mt5FloatingPanelService : Service() {
             paint.style = Paint.Style.FILL
             if (active) {
                 canvas.drawCircle(cx, cy, radius, paint)
-                paint.color = DARK; paint.strokeWidth = dp(2).toFloat()
+                paint.color = WHITE; paint.strokeWidth = dp(2).toFloat()
                 paint.style = Paint.Style.STROKE
                 val path = Path().apply { moveTo(cx-dp(4),cy); lineTo(cx-dp(1),cy+dp(3)); lineTo(cx+dp(5),cy-dp(4)) }
                 canvas.drawPath(path, paint)
