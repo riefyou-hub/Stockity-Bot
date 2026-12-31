@@ -250,7 +250,7 @@ class Mt5FloatingPanelService : Service() {
             heights.forEachIndexed { i,h ->
                 val x=dp(3)+i*(barW+gap); val top=height-dp(h).toFloat()
                 paint.color=if(i==5) Color.rgb(91,108,123) else GREEN
-                canvas.drawRoundRect(x,top,x+barW,height-dp(2),dp(1).toFloat(),dp(1).toFloat(),paint)
+                canvas.drawRoundRect(x,top,x+barW,height-dp(2).toFloat(),dp(1).toFloat(),dp(1).toFloat(),paint)
             }
         }
     }
