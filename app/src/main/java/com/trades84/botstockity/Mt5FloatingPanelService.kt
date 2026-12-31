@@ -91,9 +91,7 @@ class Mt5FloatingPanelService : Service() {
             val p=Paint(3)
             p.color=CYAN; p.style=Paint.Style.STROKE; p.strokeWidth=dp(2).toFloat()
             canvas.drawCircle(width/2f,height/2f,d*.48f,p)
-            val s=d*.72f; val x=(width-s)/2f; val y=(height-s)/2f
-            canvas.save(); canvas.translate(x,y); canvas.scale(s/width,s/height)
-            // Draw the MT5 mark in a compact circular badge.
+            // Draw the MT5 mark centered inside the cyan ring.
             val cx=width/2f; val cy=height/2f
             p.style=Paint.Style.FILL
             val colors=listOf(Color.rgb(255,205,0),Color.rgb(0,145,240),Color.rgb(0,205,112),Color.rgb(0,125,210))
@@ -102,7 +100,6 @@ class Mt5FloatingPanelService : Service() {
             p.color=WHITE; canvas.drawCircle(cx,cy,width*.18f,p)
             p.color=DARK; p.textAlign=Paint.Align.CENTER; p.typeface=Typeface.DEFAULT_BOLD; p.textSize=width*.27f
             canvas.drawText("5",cx,cy+width*.10f,p)
-            canvas.restore()
         }
     }
 
