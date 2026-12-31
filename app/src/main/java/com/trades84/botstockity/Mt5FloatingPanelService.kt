@@ -70,7 +70,9 @@ class Mt5FloatingPanelService : Service() {
 
     private fun full(): View {
         val root = col().apply {
-            background = bg(DARK, 0, CYAN, 2)
+            // Match the rounded outer frame in the MT5 reference instead of square screen edges.
+            background = bg(DARK, 20, CYAN, 2)
+            clipToOutline = true
             setPadding(dp(12), dp(10), dp(12), dp(10))
         }
         val header = row().apply {
