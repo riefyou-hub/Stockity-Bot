@@ -898,7 +898,7 @@ class MainActivity : Activity() {
                         getSharedPreferences(AUTO_ORDER_PREFS, MODE_PRIVATE).edit()
                             .putString(LAST_APPLIED_AMOUNT, actual).apply()
                     }
-                    sendAmountResult(verified, if (verified) "Berhasil: nominal terverifikasi Rp$actual." else "Gagal: verifikasi nominal tidak cocok ($reason).")
+                    sendAmountResult(verified, if (verified) "Berhasil: nominal terverifikasi Rp$actual." else "Gagal: nominal mismatch. Target Rp$expected, terbaca Rp${actual.ifEmpty { "tidak terbaca" }} ($reason).")
                 }
             }
         }, "AndroidAmountResult")
