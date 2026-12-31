@@ -44,4 +44,16 @@ class Mt5CandleDetectorTest {
     @Test fun tooFewCandlesGiveNoSignal() {
         assertNull(Mt5Analysis.evaluate(Mt5CandleDetector.detect(chart(), width, height).candles))
     }
+
+    private fun factors(up: Int, down: Int, strength: Double) = List(10) { i ->
+        Mt5Analysis.Factor("f$i", if (i < up) strength else if (i < up + down) -strength else 0.0)
+    }
+
+    @Test fun signalNeedsFiveAlignedAndTheChosenDifference() {
+        assertEquals("BUY", Mt5Analysis.decide(factors(5, 0, 0.4), true, 10).first)
+        assertEquals("WAIT", Mt5Analysis.decide(factors(4, 0, 0.9), true, 10).first)
+        assertEquals("WAIT", Mt5Analysis.decide(factors(5, 0, 0.4), true, 30).first)
+        assertEquals("SELL", Mt5Analysis.decide(factors(0, 6, 0.4), true, 20).first)
+        assertEquals("WAIT", Mt5Analysis.decide(factors(6, 0, 0.9), false, 1).first)
+    }
 }
