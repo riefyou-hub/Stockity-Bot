@@ -86,9 +86,8 @@ class Mt5FloatingPanelService : Service() {
         root.addView(header)
         root.addView(space(8))
         root.addView(row().apply {
-            listOf("⌁  Analisis", "☷  Order", "⚙  Setting", "▤  Log").forEach { item ->
-                val name = item.substringAfter("  ")
-                addView(tabButton(item, tab == name) { tab = name; render() },
+            listOf("Analisis", "Order", "Setting", "Log").forEach { name ->
+                addView(tabButton(name, tab == name) { tab = name; render() },
                     LinearLayout.LayoutParams(0, dp(44), 1f))
             }
         })
@@ -135,10 +134,10 @@ class Mt5FloatingPanelService : Service() {
         addView(col().apply {
             background = bg(PANEL, 12, BORDER, 1)
             setPadding(dp(12), dp(8), dp(12), dp(8))
-            addView(label("◈  Pair       : EURUSD", 14, WHITE))
-            addView(label("◷  TF         : M1", 14, WHITE))
-            addView(label("⌁  Trend      : Uptrend", 14, WHITE))
-            addView(label("▥  Faktor     : 7 / 10", 14, WHITE))
+            addView(detailLine("Pair", "EURUSD", "pair"))
+            addView(detailLine("TF", "M1", "tf"))
+            addView(detailLine("Trend", "Uptrend", "trend"))
+            addView(detailLine("Faktor", "7 / 10", "factor"))
         }, LinearLayout.LayoutParams(0, -2, 1.05f))
     }
 
@@ -200,6 +199,33 @@ class Mt5FloatingPanelService : Service() {
             addView(actionButton("↘  SELL", RED) { inactive() }, LinearLayout.LayoutParams(0, dp(56), 1f))
         })
         setPadding(dp(2), dp(2), dp(2), dp(8))
+    }
+
+    private inner class NavigationGlyph(private val kind: String) : View(this@Mt5FloatingPanelService) {
+        private val p = Paint(3).apply { style = Paint.Style.STROKE; strokeWidth = dp(2).toFloat(); strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas); p.color = if (tab == kind) CYAN else WHITE
+            val l=dp(3).toFloat(); val t=dp(3).toFloat(); val r=width-dp(3).toFloat(); val b=height-dp(3).toFloat()
+            when(kind) {
+                "Analisis" -> { val path=Path().apply { moveTo(l,b-dp(2)); lineTo(l+dp(5),b-dp(8)); lineTo(l+dp(9),b-dp(5)); lineTo(r,t+dp(1)) }; canvas.drawPath(path,p); canvas.drawLine(r-dp(5),t+dp(1),r,t+dp(1),p); canvas.drawLine(r,t+dp(1),r,t+dp(6),p) }
+                "Order" -> { for(i in 0..2) { val y=t+i*dp(6); canvas.drawRect(l,y,l+dp(3),y+dp(3),p); canvas.drawLine(l+dp(7),y+dp(1),r,y+dp(1),p) } }
+                "Setting" -> { canvas.drawCircle((l+r)/2,(t+b)/2,dp(6).toFloat(),p); canvas.drawCircle((l+r)/2,(t+b)/2,dp(2).toFloat(),p); for(i in 0..7) { val a=i*Math.PI/4; val x1=(width/2+ kotlin.math.cos(a)*dp(7)).toFloat(); val y1=(height/2+ kotlin.math.sin(a)*dp(7)).toFloat(); val x2=(width/2+ kotlin.math.cos(a)*dp(9)).toFloat(); val y2=(height/2+ kotlin.math.sin(a)*dp(9)).toFloat(); canvas.drawLine(x1,y1,x2,y2,p) } }
+                else -> { canvas.drawPath(Path().apply { moveTo(l+dp(3),t); lineTo(r-dp(3),t); lineTo(r,b); lineTo(l,b); close(); moveTo(l+dp(3),t+dp(5)); lineTo(r-dp(3),t+dp(5)) },p); canvas.drawLine(l+dp(4),t+dp(10),r-dp(4),t+dp(10),p) }
+            }
+        }
+    }
+
+    private inner class DetailGlyph(private val kind: String) : View(this@Mt5FloatingPanelService) {
+        private val p = Paint(3).apply { color=WHITE; style=Paint.Style.STROKE; strokeWidth=dp(1.8f).toInt().toFloat(); strokeCap=Paint.Cap.ROUND; strokeJoin=Paint.Join.ROUND }
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas); val l=dp(3).toFloat(); val t=dp(3).toFloat(); val r=width-dp(3).toFloat(); val b=height-dp(3).toFloat()
+            when(kind) {
+                "pair" -> { val path=Path().apply { moveTo((l+r)/2,t); lineTo(r,(t+b)/2); lineTo((l+r)/2,b); lineTo(l,(t+b)/2); close() }; canvas.drawPath(path,p); canvas.drawLine((l+r)/2,t+dp(4),(l+r)/2,b-dp(4),p) }
+                "tf" -> { canvas.drawCircle((l+r)/2,(t+b)/2,dp(7).toFloat(),p); canvas.drawLine((l+r)/2,(t+b)/2,(l+r)/2,t+dp(4),p); canvas.drawLine((l+r)/2,(t+b)/2,r-dp(4),(t+b)/2,p) }
+                "trend" -> { val path=Path().apply { moveTo(l,b-dp(2)); lineTo(l+dp(5),b-dp(7)); lineTo(l+dp(9),b-dp(5)); lineTo(r,t+dp(1)) }; canvas.drawPath(path,p); canvas.drawLine(r-dp(5),t+dp(1),r,t+dp(1),p) }
+                else -> { for(i in 0..3) { val x=l+i*dp(4); val h=dp(5+i*3).toFloat(); canvas.drawRect(x,b-h,x+dp(2),b,p) } }
+            }
+        }
     }
 
     private inner class AutoOrderSwitch : View(this@Mt5FloatingPanelService) {
@@ -304,9 +330,17 @@ class Mt5FloatingPanelService : Service() {
         setOnClickListener { click() }
     }
 
+    private fun detailLine(title: String, value: String, glyph: String) = row().apply {
+        addView(DetailGlyph(glyph), LinearLayout.LayoutParams(dp(22), dp(22)))
+        addView(label(title, 14, WHITE), LinearLayout.LayoutParams(dp(65), -1))
+        addView(label(": $value", 14, WHITE), LinearLayout.LayoutParams(0, -1, 1f))
+    }
+
     private fun tabButton(text: String, selected: Boolean, click: () -> Unit) =
-        label(text, 13, if (selected) CYAN else WHITE, true).apply {
+        row().apply {
             gravity = Gravity.CENTER
+            addView(NavigationGlyph(text), LinearLayout.LayoutParams(dp(22), dp(22)))
+            addView(label(text, 13, if (selected) CYAN else WHITE, true))
             background = bg(if (selected) Color.rgb(10, 65, 79) else PANEL, 10,
                 if (selected) CYAN else BORDER, 1)
             setOnClickListener { click() }
