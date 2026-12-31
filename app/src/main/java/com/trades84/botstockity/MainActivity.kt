@@ -536,6 +536,18 @@ class MainActivity : Activity() {
             navigateToPage?.invoke(1)
             startActivity(Intent(this@MainActivity, EngineAnalysisActivity::class.java))
         })
+        panelSection.addView(actionButton("PANEL MT5 FLOATING") {
+            if (Settings.canDrawOverlays(this@MainActivity)) {
+                startService(Intent(this@MainActivity, Mt5FloatingPanelService::class.java)
+                    .putExtra(Mt5FloatingPanelService.EXTRA_MODE, Mt5FloatingPanelService.FULL))
+            } else {
+                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:" + packageName)))
+                android.widget.Toast.makeText(this@MainActivity,
+                    "Aktifkan izin tampil di atas aplikasi, lalu tekan PANEL MT5 FLOATING.",
+                    android.widget.Toast.LENGTH_LONG).show()
+            }
+        })
         analysisSections.add(panelSection)
         body.layoutParams = android.view.ViewGroup.LayoutParams(
             android.view.ViewGroup.LayoutParams.MATCH_PARENT,
