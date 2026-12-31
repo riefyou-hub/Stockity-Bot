@@ -175,8 +175,10 @@ class Mt5FloatingPanelService : Service() {
             setPadding(dp(12), dp(8), dp(8), dp(8))
         })
         addView(row().apply {
-            addView(label("◯  Auto Order (MT5)", 14, WHITE), LinearLayout.LayoutParams(0, dp(42), 1f))
-            addView(label("OFF   ⓘ", 14, WHITE, true))
+            addView(AutoOrderSwitch(), LinearLayout.LayoutParams(dp(38), dp(24)))
+            addView(label("Auto Order (MT5)", 14, WHITE), LinearLayout.LayoutParams(0, dp(42), 1f))
+            addView(label("OFF", 14, WHITE, true))
+            addView(label("ⓘ", 17, WHITE, true).apply { gravity = Gravity.CENTER; setPadding(dp(10), 0, dp(4), 0) })
         }.apply { setPadding(dp(10), 0, dp(10), 0) })
         addView(row().apply {
             listOf("Lot" to "0.01", "SL (pips)" to "50", "TP (pips)" to "100").forEach { item ->
@@ -198,6 +200,20 @@ class Mt5FloatingPanelService : Service() {
             addView(actionButton("↘  SELL", RED) { inactive() }, LinearLayout.LayoutParams(0, dp(56), 1f))
         })
         setPadding(dp(2), dp(2), dp(2), dp(8))
+    }
+
+    private inner class AutoOrderSwitch : View(this@Mt5FloatingPanelService) {
+        private val paint = Paint(3)
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            paint.color = Color.rgb(75, 105, 128)
+            paint.style = Paint.Style.FILL
+            val h = height.toFloat()
+            canvas.drawRoundRect(0f, 0f, width.toFloat(), h, h/2f, h/2f, paint)
+            paint.color = WHITE
+            canvas.drawCircle(h/2f, h/2f, h*.39f, paint)
+        }
+        init { contentDescription = "Auto Order OFF" }
     }
 
     private inner class StatusMark(private val active: Boolean) : View(this@Mt5FloatingPanelService) {
