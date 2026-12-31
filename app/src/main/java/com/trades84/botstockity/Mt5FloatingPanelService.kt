@@ -223,7 +223,7 @@ class Mt5FloatingPanelService : Service() {
     }
 
     private inner class FactorGlyph(private val factor: String) : View(this@Mt5FloatingPanelService) {
-        private val paint = Paint(3).apply { color = CYAN; style = Paint.Style.STROKE; strokeWidth = dp(1.8f).toFloat(); strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
+        private val paint = Paint(3).apply { color = CYAN; style = Paint.Style.STROKE; strokeWidth = dp(2).toFloat(); strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             val l=dp(3).toFloat(); val t=dp(3).toFloat(); val r=width-dp(3).toFloat(); val b=height-dp(3).toFloat()
