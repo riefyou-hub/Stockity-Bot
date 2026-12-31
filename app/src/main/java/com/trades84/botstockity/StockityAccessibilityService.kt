@@ -283,6 +283,47 @@ class StockityAccessibilityService : AccessibilityService() {
         return lastBuyTime to lastExpiryTime
     }
 
+    /** Tangkapan untuk panel MT5: jendela MetaTrader (Android 14+) atau layar penuh. */
+    fun captureMt5(callback: (Bitmap?, String?) -> Unit) {
+        if (android.os.Build.VERSION.SDK_INT < 30) {
+            callback(null, "Perlu Android 11 atau lebih baru")
+            return
+        }
+        val result = object : TakeScreenshotCallback {
+            override fun onSuccess(screenshot: ScreenshotResult) {
+                val buffer = screenshot.hardwareBuffer
+                val copy = runCatching {
+                    Bitmap.wrapHardwareBuffer(buffer, screenshot.colorSpace)?.copy(Bitmap.Config.ARGB_8888, false)
+                }.getOrNull()
+                buffer.close()
+                callback(copy, if (copy == null) "Gagal membaca tangkapan layar" else null)
+            }
+
+            override fun onFailure(errorCode: Int) {
+                callback(null, "Tangkapan layar gagal (kode $errorCode)")
+            }
+        }
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 34) {
+                var target: Int? = null
+                for (window in windows) {
+                    if (window.type != android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION) continue
+                    val root = window.root ?: continue
+                    val name = root.packageName?.toString().orEmpty()
+                    recycleNode(root)
+                    if (name.startsWith("net.metaquotes")) { target = window.id; break }
+                }
+                val id = target
+                if (id == null) callback(null, "Buka aplikasi MT5 di tab Chart, lalu tekan Scan")
+                else takeScreenshotOfWindow(id, mainExecutor, result)
+            } else {
+                takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, result)
+            }
+        } catch (e: Exception) {
+            callback(null, "Tangkapan layar gagal: ${e.message ?: e.javaClass.simpleName}")
+        }
+    }
+
     fun captureDisplay(onScreenshotReady: (Long) -> Unit, callback: (Bitmap?, String?, Long) -> Unit) {
         val invocationAt = android.os.SystemClock.elapsedRealtime()
         if (android.os.Build.VERSION.SDK_INT < 30) {

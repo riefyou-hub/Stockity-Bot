@@ -18,13 +18,93 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 
-/** MT5 visual shell only. No live market feed or order execution is connected. */
+/** Panel sinyal MT5: membaca layar lalu menghitung 10 faktor. Tidak mengirim order. */
 class Mt5FloatingPanelService : Service() {
     private lateinit var wm: WindowManager
     private var panel: View? = null
     private var mode = FULL
     private var restoreMode = FULL
     private var tab = "Analisis"
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var signal: Mt5Analysis.Signal? = null
+    private var status = "Buka chart MT5, lalu tekan Scan"
+    private var preview: android.graphics.Bitmap? = null
+    private var scanning = false
+    private var scanId = 0
+
+    private fun actionColor() = when (signal?.action) { "BUY" -> GREEN; "SELL" -> RED; else -> WHITE }
+
+    private fun scan() {
+        if (scanning) return
+        val reader = StockityAccessibilityService.instance
+        if (reader == null) {
+            status = "Aktifkan dulu Accessibility (Pengaturan aplikasi)"
+            render()
+            return
+        }
+        scanning = true
+        val id = ++scanId
+        // Panel disembunyikan sebentar supaya chart di bawahnya terlihat utuh.
+        panel?.let { runCatching { wm.removeView(it) } }
+        panel = null
+        handler.postDelayed({
+            reader.captureMt5 { bitmap, error ->
+                if (bitmap == null) finishScan(id, null, error ?: "Tangkapan kosong", null)
+                else Thread {
+                    val outcome = runCatching { analyzeBitmap(bitmap) }
+                    handler.post {
+                        val value = outcome.getOrNull()
+                        if (value == null) finishScan(id, null, "Gagal menganalisis gambar", null)
+                        else finishScan(id, value.first, value.second, value.third)
+                    }
+                }.start()
+            }
+        }, 450L)
+    }
+
+    private fun analyzeBitmap(bitmap: android.graphics.Bitmap): Triple<Mt5Analysis.Signal?, String, android.graphics.Bitmap?> {
+        val pixels = IntArray(bitmap.width * bitmap.height)
+        bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+        val found = Mt5CandleDetector.detect(pixels, bitmap.width, bitmap.height)
+        found.error?.let { return Triple(null, it, null) }
+
+        val copy = bitmap.copy(android.graphics.Bitmap.Config.ARGB_8888, true)
+        val canvas = Canvas(copy)
+        val box = Paint().apply { style = Paint.Style.STROKE; strokeWidth = 2f; color = Color.YELLOW }
+        found.candles.forEach {
+            canvas.drawRect(it.leftX.toFloat(), it.topY.toFloat(), it.rightX + 1f, it.bottomY + 1f, box)
+        }
+        val cropped = android.graphics.Bitmap.createBitmap(copy, 0, found.top,
+            (found.axisX + 1).coerceAtMost(copy.width), (found.bottom - found.top).coerceAtLeast(1))
+
+        val result = Mt5Analysis.evaluate(found.candles)
+        val text = if (result == null) {
+            "Candle kurang: ${found.candles.size} terbaca, butuh ${Mt5Analysis.MINIMUM_CANDLES + 1}"
+        } else {
+            val time = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date())
+            "Scan $time • ${result.candleCount} candle tutup"
+        }
+        return Triple(result, text, cropped)
+    }
+
+    private fun finishScan(id: Int, result: Mt5Analysis.Signal?, message: String, image: android.graphics.Bitmap?) {
+        if (id != scanId) return
+        scanning = false
+        signal = result
+        status = message
+        preview = image
+        mode = FULL
+        render()
+    }
+
+    private fun stopScan() {
+        scanId++
+        scanning = false
+        signal = null
+        preview = null
+        status = "Hasil dihapus. Tekan Scan untuk membaca ulang"
+        render()
+    }
 
     override fun onCreate() { super.onCreate(); wm = getSystemService(WINDOW_SERVICE) as WindowManager }
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -121,10 +201,10 @@ class Mt5FloatingPanelService : Service() {
         addView(CompactLogo(), LinearLayout.LayoutParams(dp(30), dp(30)))
         addView(col().apply {
             gravity = Gravity.CENTER_VERTICAL
-            addView(label("EURUSD     M1      78%", 12, WHITE, true))
+            addView(label("MT5 • " + (signal?.trend ?: "belum scan"), 12, WHITE, true))
             addView(row().apply {
                 gravity = Gravity.CENTER_VERTICAL
-                addView(label("BUY", 17, GREEN, true))
+                addView(label(signal?.action ?: "—", 17, actionColor(), true))
                 addView(CompactStrength(), LinearLayout.LayoutParams(dp(58), dp(23)))
             })
         }, LinearLayout.LayoutParams(0, -1, 1f).apply { leftMargin = dp(4) })
@@ -166,7 +246,7 @@ class Mt5FloatingPanelService : Service() {
             super.onDraw(canvas)
             val hs=listOf(7,10,13,16,19); val bw=dp(6).toFloat(); val gap=dp(2).toFloat()
             hs.forEachIndexed { i,h ->
-                p.color=GREEN
+                p.color=if(i < (signal?.bars ?: 0)) actionColor() else Color.rgb(91,108,123)
                 val left=i*(bw+gap)
                 canvas.drawRoundRect(left,height-dp(h).toFloat(),left+bw,height.toFloat(),dp(1).toFloat(),dp(1).toFloat(),p)
             }
@@ -209,22 +289,37 @@ class Mt5FloatingPanelService : Service() {
                 root.addView(controlCard())
                 root.addView(space(8))
                 root.addView(row().apply {
-                    addView(toolActionButton("Scan", "scan") { inactive() }, LinearLayout.LayoutParams(0, dp(52), 1f))
+                    addView(toolActionButton("Scan", "scan") { scan() }, LinearLayout.LayoutParams(0, dp(52), 1f))
                     addView(spaceW(7))
                     addView(toolActionButton("Auto", "auto") { inactive() }, LinearLayout.LayoutParams(0, dp(52), 1f))
                     addView(spaceW(7))
-                    addView(toolActionButton("Stop", "stop") { inactive() }, LinearLayout.LayoutParams(0, dp(52), 1f))
+                    addView(toolActionButton("Stop", "stop") { stopScan() }, LinearLayout.LayoutParams(0, dp(52), 1f))
                 })
             }
             "Order" -> root.addView(infoCard("ORDER MT5", "Koneksi akun MT5 belum diaktifkan.\nTampilan order akan tersedia setelah sumber data terhubung."))
             "Setting" -> root.addView(infoCard("SETTING MT5", "Mode tampilan: Fullscreen, Compact, dan Icon Floating.\nKoneksi akun belum aktif."))
-            else -> root.addView(infoCard("LOG MT5", "Log aktivitas akan tampil setelah koneksi data MT5 diaktifkan."))
+            else -> {
+                val detail = signal?.let { s ->
+                    "Skor ${"%.3f".format(java.util.Locale.US, s.score)}\n" + s.factors.joinToString("\n") {
+                        "${it.name}: ${"%+.3f".format(java.util.Locale.US, it.strength)}"
+                    }
+                } ?: "Belum ada hasil."
+                root.addView(infoCard("LOG MT5", "$status\n$detail"))
+                preview?.let { image ->
+                    root.addView(android.widget.ImageView(this).apply {
+                        setImageBitmap(image)
+                        scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                    }, LinearLayout.LayoutParams(-1, 0, 1f))
+                }
+            }
         }
-        val footer = label("●  Panel MT5 siap — data chart belum terhubung", 12, GREEN).apply {
+        val footer = label("●  $status", 12, GREEN).apply {
             setPadding(dp(8), dp(12), dp(4), dp(6))
         }
         root.addView(space(8))
         root.addView(footer)
+        // Di layar pendek isi panel bisa digulir.
+        if (tab == "Analisis") return android.widget.ScrollView(this).apply { addView(root) }
         return root
     }
 
@@ -233,7 +328,9 @@ class Mt5FloatingPanelService : Service() {
         setPadding(dp(14), dp(12), dp(12), dp(12))
         val left = col().apply {
             addView(label("SINYAL SAAT INI", 15, WHITE, true))
-            addView(label("BUY ↗", 43, GREEN, true))
+            val action = signal?.action
+            addView(label(when (action) { "BUY" -> "BUY ↗"; "SELL" -> "SELL ↘"; "WAIT" -> "WAIT"; else -> "—" },
+                43, actionColor(), true))
             addView(label("Kekuatan:", 13, WHITE))
             addView(StrengthBars(), LinearLayout.LayoutParams(dp(118), dp(28)))
         }
@@ -241,10 +338,10 @@ class Mt5FloatingPanelService : Service() {
         addView(col().apply {
             background = bg(PANEL, 12, BORDER, 1)
             setPadding(dp(12), dp(8), dp(12), dp(8))
-            addView(detailLine("Pair", "EURUSD", "pair"))
-            addView(detailLine("TF", "M1", "tf"))
-            addView(detailLine("Trend", "Uptrend", "trend"))
-            addView(detailLine("Faktor", "7 / 10", "factor"))
+            addView(detailLine("Pair", "di chart", "pair"))
+            addView(detailLine("TF", "di chart", "tf"))
+            addView(detailLine("Trend", signal?.trend ?: "—", "trend"))
+            addView(detailLine("Faktor", signal?.let { "${it.aligned} / 10" } ?: "—", "factor"))
         }, LinearLayout.LayoutParams(0, -2, 1.05f))
     }
 
@@ -253,19 +350,20 @@ class Mt5FloatingPanelService : Service() {
         addView(label("10 FAKTOR ANALYSIS                         ⌄", 17, CYAN, true).apply {
             setPadding(dp(14), dp(12), dp(10), dp(12))
         })
-        val names = listOf("Trend", "Momentum", "Volume", "Volatilitas", "Candle Pattern",
+        // Volume tidak terlihat di chart MT5, jadi diganti faktor yang bisa dihitung.
+        val names = listOf("Trend", "Momentum", "Price Action", "MACD", "Candle Pattern",
             "MA / EMA", "RSI", "Stochastic", "Support/Resist", "Market Strength")
         val grid = row()
         for (side in 0..1) {
             val column = col()
             names.drop(side * 5).take(5).forEachIndexed { index, name ->
-                val active = name != "Stochastic"
+                val direction = signal?.factors?.firstOrNull { it.name == name }?.direction ?: 0
                 column.addView(row().apply {
                     background = bg(if (index % 2 == 0) PANEL else CARD, 4, BORDER, 1)
                     setPadding(dp(7), 0, dp(7), 0)
                     addView(FactorGlyph(name), LinearLayout.LayoutParams(dp(22), dp(20)))
                     addView(label(name, 13, WHITE), LinearLayout.LayoutParams(0, -1, 1f))
-                    addView(StatusMark(active), LinearLayout.LayoutParams(dp(22), dp(22)))
+                    addView(StatusMark(direction), LinearLayout.LayoutParams(dp(22), dp(22)))
                 }, LinearLayout.LayoutParams(-1, dp(32)))
             }
             grid.addView(column, LinearLayout.LayoutParams(0, -2, 1f))
@@ -304,9 +402,9 @@ class Mt5FloatingPanelService : Service() {
         })
         addView(space(8))
         addView(row().apply {
-            addView(actionButton("↗  BUY", GREEN) { inactive() }, LinearLayout.LayoutParams(0, dp(56), 1f))
+            addView(actionButton("↗  BUY", GREEN) { manualOrder() }, LinearLayout.LayoutParams(0, dp(56), 1f))
             addView(spaceW(8))
-            addView(actionButton("↘  SELL", RED) { inactive() }, LinearLayout.LayoutParams(0, dp(56), 1f))
+            addView(actionButton("↘  SELL", RED) { manualOrder() }, LinearLayout.LayoutParams(0, dp(56), 1f))
         })
         setPadding(dp(2), dp(2), dp(2), dp(8))
     }
@@ -358,18 +456,20 @@ class Mt5FloatingPanelService : Service() {
         init { contentDescription = "Auto Order OFF" }
     }
 
-    private inner class StatusMark(private val active: Boolean) : View(this@Mt5FloatingPanelService) {
+    private inner class StatusMark(private val direction: Int) : View(this@Mt5FloatingPanelService) {
         private val paint = Paint(3)
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             val cx = width / 2f; val cy = height / 2f; val radius = dp(9).toFloat()
-            paint.color = if (active) GREEN else Color.rgb(145, 158, 171)
+            paint.color = when { direction > 0 -> GREEN; direction < 0 -> RED; else -> Color.rgb(145, 158, 171) }
             paint.style = Paint.Style.FILL
-            if (active) {
+            if (direction != 0) {
                 canvas.drawCircle(cx, cy, radius, paint)
                 paint.color = WHITE; paint.strokeWidth = dp(2).toFloat()
                 paint.style = Paint.Style.STROKE
-                val path = Path().apply { moveTo(cx-dp(4),cy); lineTo(cx-dp(1),cy+dp(3)); lineTo(cx+dp(5),cy-dp(4)) }
+                val tip = if (direction > 0) -dp(4) else dp(4)
+                // Panah atas = BUY, panah bawah = SELL.
+                val path = Path().apply { moveTo(cx-dp(4),cy-tip/2); lineTo(cx,cy+tip); lineTo(cx+dp(4),cy-tip/2) }
                 canvas.drawPath(path, paint)
             } else {
                 paint.strokeWidth = dp(2).toFloat()
@@ -407,7 +507,7 @@ class Mt5FloatingPanelService : Service() {
             val gap=dp(5).toFloat(); val barW=dp(8).toFloat()
             heights.forEachIndexed { i,h ->
                 val x=dp(3)+i*(barW+gap); val top=height-dp(h).toFloat()
-                paint.color=if(i==5) Color.rgb(91,108,123) else GREEN
+                paint.color=if(i < (signal?.bars ?: 0)) actionColor() else Color.rgb(91,108,123)
                 canvas.drawRoundRect(x,top,x+barW,height-dp(2).toFloat(),dp(1).toFloat(),dp(1).toFloat(),paint)
             }
         }
@@ -525,8 +625,12 @@ class Mt5FloatingPanelService : Service() {
         setOnClickListener { click() }
     }
 
+    private fun manualOrder() {
+        Toast.makeText(this, "Panel hanya memberi sinyal. Tekan BUY/SELL di aplikasi MT5.", Toast.LENGTH_SHORT).show()
+    }
+
     private fun inactive() {
-        Toast.makeText(this, "Belum aktif: koneksi data/eksekusi MT5 belum dipasang.", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "Fitur ini belum tersedia. Panel hanya memberi sinyal.", Toast.LENGTH_SHORT).show()
     }
 
     private fun label(text: String, size: Int, color: Int, bold: Boolean = false) =
@@ -568,6 +672,8 @@ class Mt5FloatingPanelService : Service() {
     }
 
     override fun onDestroy() {
+        scanId++
+        handler.removeCallbacksAndMessages(null)
         panel?.let { runCatching { wm.removeView(it) } }; panel = null; super.onDestroy()
     }
     override fun onBind(intent: Intent?): IBinder? = null
