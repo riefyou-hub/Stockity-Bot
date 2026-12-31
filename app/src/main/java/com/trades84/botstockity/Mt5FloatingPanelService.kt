@@ -70,11 +70,13 @@ class Mt5FloatingPanelService : Service() {
             setPadding(dp(10), dp(10), dp(10), dp(10))
         }
         val header = row().apply {
-            addView(label("⑤  MT5 FLOATING PANEL\n     MetaTrader 5 • Floating Assistant", 18, WHITE, true),
-                LinearLayout.LayoutParams(0, dp(62), 1f))
-            addView(btn("⛶") { mode = COMPACT; render() })
-            addView(btn("—") { mode = MIN; render() })
-            addView(btn("×") { stopSelf() })
+            addView(col().apply {
+                addView(label("⑤  MT5 FLOATING PANEL", 17, WHITE, true))
+                addView(label("     MetaTrader 5 • Floating Assistant", 12, WHITE))
+            }, LinearLayout.LayoutParams(0, dp(48), 1f))
+            addView(headerButton("⛶") { mode = COMPACT; render() })
+            addView(headerButton("—") { mode = MIN; render() })
+            addView(headerButton("×") { stopSelf() })
         }
         root.addView(header)
         root.addView(space(8))
@@ -82,7 +84,7 @@ class Mt5FloatingPanelService : Service() {
             listOf("⌁  Analisis", "☷  Order", "⚙  Setting", "▤  Log").forEach { item ->
                 val name = item.substringAfter("  ")
                 addView(tabButton(item, tab == name) { tab = name; render() },
-                    LinearLayout.LayoutParams(0, dp(52), 1f))
+                    LinearLayout.LayoutParams(0, dp(44), 1f))
             }
         })
         root.addView(space(10))
@@ -154,7 +156,7 @@ class Mt5FloatingPanelService : Service() {
                     addView(label(status, 15, if (status == "✓") GREEN else Color.LTGRAY, true).apply {
                         gravity = Gravity.CENTER
                     })
-                }, LinearLayout.LayoutParams(-1, dp(37)))
+                }, LinearLayout.LayoutParams(-1, dp(32)))
             }
             grid.addView(column, LinearLayout.LayoutParams(0, -2, 1f))
             if (side == 0) grid.addView(spaceW(6))
@@ -163,31 +165,33 @@ class Mt5FloatingPanelService : Service() {
     }
 
     private fun controlCard() = col().apply {
-        background = bg(CARD, 14, BORDER, 2)
+        background = bg(CARD, 12, BORDER, 2)
         addView(label("KONTROL", 17, CYAN, true).apply {
-            background = bg(PANEL, 8, BORDER, 1); setPadding(dp(12), dp(9), dp(8), dp(9))
-        })
-        addView(label("◯   Auto Order (MT5)                         OFF     ⓘ", 15, WHITE).apply {
-            setPadding(dp(10), dp(10), dp(8), dp(8))
+            background = bg(PANEL, 8, BORDER, 1)
+            setPadding(dp(12), dp(8), dp(8), dp(8))
         })
         addView(row().apply {
-            listOf("Lot\n0.01", "SL (pips)\n50", "TP (pips)\n100").forEach { value ->
+            addView(label("◯  Auto Order (MT5)", 14, WHITE), LinearLayout.LayoutParams(0, dp(42), 1f))
+            addView(label("OFF   ⓘ", 14, WHITE, true))
+        }.apply { setPadding(dp(10), 0, dp(10), 0) })
+        addView(row().apply {
+            listOf("Lot" to "0.01", "SL (pips)" to "50", "TP (pips)" to "100").forEach { item ->
                 addView(col().apply {
-                    addView(label(value.substringBefore("\n"), 12, WHITE))
+                    addView(label(item.first, 12, WHITE))
                     addView(row().apply {
-                        addView(label(value.substringAfter("\n"), 15, WHITE, true),
-                            LinearLayout.LayoutParams(0, dp(40), 1f))
-                        addView(btn("−") { inactive() })
-                        addView(btn("+") { inactive() })
+                        background = bg(PANEL, 7, BORDER, 1)
+                        addView(label(item.second, 14, WHITE, true), LinearLayout.LayoutParams(0, dp(36), 1f))
+                        addView(controlStep("−") { inactive() })
+                        addView(controlStep("+") { inactive() })
                     })
                 }, LinearLayout.LayoutParams(0, -2, 1f))
             }
         })
         addView(space(8))
         addView(row().apply {
-            addView(actionButton("↗  BUY", GREEN) { inactive() }, LinearLayout.LayoutParams(0, dp(62), 1f))
+            addView(actionButton("↗  BUY", GREEN) { inactive() }, LinearLayout.LayoutParams(0, dp(56), 1f))
             addView(spaceW(8))
-            addView(actionButton("↘  SELL", RED) { inactive() }, LinearLayout.LayoutParams(0, dp(62), 1f))
+            addView(actionButton("↘  SELL", RED) { inactive() }, LinearLayout.LayoutParams(0, dp(56), 1f))
         })
         setPadding(dp(2), dp(2), dp(2), dp(8))
     }
@@ -196,6 +200,20 @@ class Mt5FloatingPanelService : Service() {
         background = bg(CARD, 14, BORDER, 2); setPadding(dp(16), dp(14), dp(16), dp(18))
         addView(label(title, 18, CYAN, true))
         addView(label(body, 15, WHITE).apply { setPadding(0, dp(14), 0, dp(10)) })
+    }
+
+    private fun headerButton(text: String, click: () -> Unit) = label(text, 18, WHITE, true).apply {
+        gravity = Gravity.CENTER
+        layoutParams = LinearLayout.LayoutParams(dp(38), dp(40))
+        background = bg(BUTTON, 8, BORDER, 1)
+        setOnClickListener { click() }
+    }
+
+    private fun controlStep(text: String, click: () -> Unit) = label(text, 17, WHITE, true).apply {
+        gravity = Gravity.CENTER
+        layoutParams = LinearLayout.LayoutParams(dp(30), dp(36))
+        background = bg(BUTTON, 6, BORDER, 1)
+        setOnClickListener { click() }
     }
 
     private fun tabButton(text: String, selected: Boolean, click: () -> Unit) =
