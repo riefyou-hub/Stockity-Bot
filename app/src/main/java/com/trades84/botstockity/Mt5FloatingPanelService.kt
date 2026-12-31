@@ -31,6 +31,71 @@ class Mt5FloatingPanelService : Service() {
     private var preview: android.graphics.Bitmap? = null
     private var scanning = false
     private var scanId = 0
+    private var pair: String? = null
+    private var timeframe: String? = null
+    private var auto = false
+    private val autoTick = Runnable { scan() }
+    private val recognizer by lazy {
+        com.google.mlkit.vision.text.TextRecognition.getClient(
+            com.google.mlkit.vision.text.latin.TextRecognizerOptions.DEFAULT_OPTIONS)
+    }
+
+    private fun toggleAuto() {
+        if (auto) {
+            stopAuto()
+            status = "Auto scan dimatikan"
+            render()
+            return
+        }
+        if (Mt5ChartTitle.autoMinutes(timeframe) == null) {
+            Toast.makeText(this, "Scan dulu sampai TF terbaca (M1 sampai H1).", Toast.LENGTH_LONG).show()
+            return
+        }
+        auto = true
+        // Panel diringkas supaya chart tetap terbaca oleh scan berikutnya.
+        restoreMode = COMPACT
+        mode = COMPACT
+        render()
+        scheduleAuto()
+    }
+
+    private fun stopAuto() {
+        auto = false
+        handler.removeCallbacks(autoTick)
+    }
+
+    private fun scheduleAuto() {
+        handler.removeCallbacks(autoTick)
+        val minutes = Mt5ChartTitle.autoMinutes(timeframe) ?: return stopAuto()
+        if (auto) handler.postDelayed(autoTick, Mt5ChartTitle.millisToNextScan(System.currentTimeMillis(), minutes))
+    }
+
+    private fun alertSignal() {
+        runCatching {
+            val tone = android.media.ToneGenerator(android.media.AudioManager.STREAM_NOTIFICATION, 90)
+            tone.startTone(android.media.ToneGenerator.TONE_PROP_BEEP2, 500)
+            handler.postDelayed({ tone.release() }, 800L)
+        }
+    }
+
+    // --- rencana order (catatan untuk diisi sendiri di MT5) ---
+    private fun lot() = settings().getInt("lot_x100", 1)
+    private fun stopPips() = settings().getInt("sl_pips", 50)
+    private fun targetPips() = settings().getInt("tp_pips", 100)
+    private fun lotText() = "%.2f".format(java.util.Locale.US, lot() / 100.0)
+
+    private fun adjustPlan(key: String, value: Int) {
+        settings().edit().putInt(key, value).apply()
+        render()
+    }
+
+    private fun openManual(side: String) {
+        Toast.makeText(this, "Tekan $side di aplikasi MT5: lot ${lotText()}, SL ${stopPips()}, TP ${targetPips()} pips.",
+            Toast.LENGTH_LONG).show()
+        restoreMode = FULL
+        mode = MIN
+        render()
+    }
 
     private fun settings() = getSharedPreferences("mt5_panel", MODE_PRIVATE)
     private fun difference() =
@@ -75,13 +140,20 @@ class Mt5FloatingPanelService : Service() {
         scanning = true
         val id = ++scanId
         // Panel disembunyikan sebentar supaya chart di bawahnya terlihat utuh.
-        panel?.let { runCatching { wm.removeView(it) } }
-        panel = null
+        // Android 14+ menangkap jendela MT5 saja, jadi panel kecil tidak perlu disembunyikan.
+        val hide = android.os.Build.VERSION.SDK_INT < 34 || mode == FULL
+        if (hide) {
+            panel?.let { runCatching { wm.removeView(it) } }
+            panel = null
+        } else {
+            status = "Scan berjalan..."
+        }
         handler.postDelayed({
             reader.captureMt5 { bitmap, error ->
                 if (bitmap == null) finishScan(id, null, error ?: "Tangkapan kosong", null)
                 else Thread {
                     val outcome = runCatching { analyzeBitmap(bitmap) }
+                    readTitle(bitmap)
                     handler.post {
                         val value = outcome.getOrNull()
                         if (value == null) finishScan(id, null, "Gagal menganalisis gambar", null)
@@ -89,7 +161,26 @@ class Mt5FloatingPanelService : Service() {
                     }
                 }.start()
             }
-        }, 450L)
+        }, if (hide) 450L else 0L)
+    }
+
+    /** Dipanggil di thread latar. Judul chart berada di kiri atas, di bawah toolbar. */
+    private fun readTitle(bitmap: android.graphics.Bitmap) {
+        val title = runCatching {
+            val found = IntArray(bitmap.width * bitmap.height).also {
+                bitmap.getPixels(it, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+            }.let { Mt5CandleDetector.detect(it, bitmap.width, bitmap.height) }
+            if (found.error != null) return
+            val height = (bitmap.height / 14).coerceAtMost(bitmap.height - found.top)
+            val crop = android.graphics.Bitmap.createBitmap(bitmap, 0, found.top, bitmap.width * 6 / 10, height)
+            val large = android.graphics.Bitmap.createScaledBitmap(crop, crop.width * 2, crop.height * 2, true)
+            val task = recognizer.process(com.google.mlkit.vision.common.InputImage.fromBitmap(large, 0))
+            Mt5ChartTitle.parse(com.google.android.gms.tasks.Tasks.await(task, 3, java.util.concurrent.TimeUnit.SECONDS).text)
+        }.getOrNull() ?: return
+        handler.post {
+            pair = title.pair ?: pair
+            timeframe = title.timeframe ?: timeframe
+        }
     }
 
     private fun analyzeBitmap(bitmap: android.graphics.Bitmap): Triple<Mt5Analysis.Signal?, String, android.graphics.Bitmap?> {
@@ -123,11 +214,15 @@ class Mt5FloatingPanelService : Service() {
         signal = result
         status = message
         preview = image
-        mode = FULL
+        if (auto) {
+            if (result?.action == "BUY" || result?.action == "SELL") alertSignal()
+            scheduleAuto()
+        }
         render()
     }
 
     private fun stopScan() {
+        stopAuto()
         scanId++
         scanning = false
         signal = null
@@ -144,11 +239,11 @@ class Mt5FloatingPanelService : Service() {
     }
 
     private fun render() {
-        panel?.let { runCatching { wm.removeView(it) } }
+        val old = panel
         val v = when (mode) { MIN -> bubble(); COMPACT -> compact(); else -> full() }
         panel = v
         val p = WindowManager.LayoutParams(
-            if (mode == FULL) -1 else if (mode == COMPACT) dp(220) else dp(76),
+            if (mode == FULL) -1 else if (mode == COMPACT) dp(280) else dp(76),
             if (mode == FULL) -1 else if (mode == COMPACT) dp(54) else dp(76),
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
@@ -158,7 +253,7 @@ class Mt5FloatingPanelService : Service() {
             x = if (mode == MIN) (resources.displayMetrics.widthPixels - dp(88)).coerceAtLeast(dp(8)) else dp(12)
             y = if (mode == FULL) 0 else dp(80)
         }
-        runCatching { wm.addView(v, p) }.onFailure {
+        runCatching { wm.addView(v, p); old?.let { android.os.Handler(mainLooper).post { runCatching { wm.removeView(it) } } } }.onFailure {
             Toast.makeText(this, "Izinkan tampil di atas aplikasi lain untuk panel MT5", Toast.LENGTH_LONG).show()
             stopSelf()
         }
@@ -231,13 +326,17 @@ class Mt5FloatingPanelService : Service() {
         addView(CompactLogo(), LinearLayout.LayoutParams(dp(30), dp(30)))
         addView(col().apply {
             gravity = Gravity.CENTER_VERTICAL
-            addView(label("MT5 • " + (signal?.trend ?: "belum scan"), 12, WHITE, true))
+            addView(label((pair ?: "MT5") + " " + (timeframe ?: "") + if (auto) " • AUTO" else "", 12, WHITE, true))
             addView(row().apply {
                 gravity = Gravity.CENTER_VERTICAL
                 addView(label(signal?.action ?: "—", 17, actionColor(), true))
                 addView(CompactStrength(), LinearLayout.LayoutParams(dp(58), dp(23)))
             })
         }, LinearLayout.LayoutParams(0, -1, 1f).apply { leftMargin = dp(4) })
+        addView(compactButton("▶") { scan() })
+        addView(spaceW(2))
+        addView(compactButton("■") { stopAuto(); status = "Auto scan dimatikan"; render() })
+        addView(spaceW(2))
         addView(compactButton("⛶") { restoreMode = COMPACT; mode = FULL; render() })
         addView(spaceW(2))
         addView(compactButton("×") { restoreMode = COMPACT; mode = MIN; render() })
@@ -321,12 +420,15 @@ class Mt5FloatingPanelService : Service() {
                 root.addView(row().apply {
                     addView(toolActionButton("Scan", "scan") { scan() }, LinearLayout.LayoutParams(0, dp(52), 1f))
                     addView(spaceW(7))
-                    addView(toolActionButton("Auto", "auto") { inactive() }, LinearLayout.LayoutParams(0, dp(52), 1f))
+                    addView(toolActionButton(if (auto) "Auto ON" else "Auto", "auto") { toggleAuto() }, LinearLayout.LayoutParams(0, dp(52), 1f))
                     addView(spaceW(7))
                     addView(toolActionButton("Stop", "stop") { stopScan() }, LinearLayout.LayoutParams(0, dp(52), 1f))
                 })
             }
-            "Order" -> root.addView(infoCard("ORDER MT5", "Koneksi akun MT5 belum diaktifkan.\nTampilan order akan tersedia setelah sumber data terhubung."))
+            "Order" -> root.addView(infoCard("RENCANA ORDER",
+                "Sinyal: ${signal?.action ?: "belum scan"}\nPair: ${pair ?: "—"} ${timeframe ?: ""}\n" +
+                    "Lot: ${lotText()}\nSL: ${stopPips()} pips\nTP: ${targetPips()} pips\n\n" +
+                    "Panel tidak mengirim order. Isi sendiri di aplikasi MT5."))
             "Setting" -> root.addView(settingCard())
             else -> {
                 val detail = signal?.let { s ->
@@ -368,8 +470,8 @@ class Mt5FloatingPanelService : Service() {
         addView(col().apply {
             background = bg(PANEL, 12, BORDER, 1)
             setPadding(dp(12), dp(8), dp(12), dp(8))
-            addView(detailLine("Pair", "di chart", "pair"))
-            addView(detailLine("TF", "di chart", "tf"))
+            addView(detailLine("Pair", pair ?: "—", "pair"))
+            addView(detailLine("TF", timeframe ?: "—", "tf"))
             addView(detailLine("Trend", signal?.trend ?: "—", "trend"))
             addView(detailLine("Faktor", signal?.let { "${it.aligned} / 10" } ?: "—", "factor"))
         }, LinearLayout.LayoutParams(0, -2, 1.05f))
@@ -410,31 +512,38 @@ class Mt5FloatingPanelService : Service() {
         })
         addView(row().apply {
             addView(AutoOrderSwitch(), LinearLayout.LayoutParams(dp(38), dp(24)))
-            addView(label("Auto Order (MT5)", 14, WHITE), LinearLayout.LayoutParams(0, dp(42), 1f))
-            addView(label("OFF", 14, WHITE, true))
-            addView(label("ⓘ", 17, WHITE, true).apply { gravity = Gravity.CENTER; setPadding(dp(10), 0, dp(4), 0) })
-        }.apply { setPadding(dp(10), 0, dp(10), 0) })
+            addView(label("Auto Scan", 14, WHITE), LinearLayout.LayoutParams(0, dp(42), 1f))
+            addView(label(if (auto) "ON" else "OFF", 14, if (auto) GREEN else WHITE, true))
+            addView(label("ⓘ", 17, WHITE, true).apply {
+                gravity = Gravity.CENTER; setPadding(dp(10), 0, dp(4), 0)
+                setOnClickListener { Toast.makeText(context, "Scan otomatis tiap candle baru. Order tetap Anda tekan sendiri.", Toast.LENGTH_LONG).show() }
+            })
+        }.apply { setPadding(dp(10), 0, dp(10), 0); setOnClickListener { toggleAuto() } })
         addView(row().apply {
-            listOf("Lot" to "0.01", "SL (pips)" to "50", "TP (pips)" to "100").forEach { item ->
+            listOf(
+                Triple("Lot", lotText(), { step: Int -> adjustPlan("lot_x100", (lot() + step).coerceIn(1, 10_000)) }),
+                Triple("SL (pips)", "${stopPips()}", { step: Int -> adjustPlan("sl_pips", (stopPips() + step * 10).coerceIn(10, 5_000)) }),
+                Triple("TP (pips)", "${targetPips()}", { step: Int -> adjustPlan("tp_pips", (targetPips() + step * 10).coerceIn(10, 10_000)) })
+            ).forEach { (title, value, change) ->
                 addView(col().apply {
-                    addView(label(item.first, 12, WHITE))
+                    addView(label(title, 12, WHITE))
                     addView(row().apply {
                         background = bg(PANEL, 7, BORDER, 1)
-                        addView(label(item.second, 16, WHITE, true).apply {
+                        addView(label(value, 16, WHITE, true).apply {
                             gravity = Gravity.CENTER
                             setPadding(dp(3), 0, dp(3), 0)
                         }, LinearLayout.LayoutParams(0, dp(38), 1f))
-                        addView(controlStep("−") { inactive() })
-                        addView(controlStep("+") { inactive() })
+                        addView(controlStep("−") { change(-1) })
+                        addView(controlStep("+") { change(1) })
                     })
                 }, LinearLayout.LayoutParams(0, -2, 1f))
             }
         })
         addView(space(8))
         addView(row().apply {
-            addView(actionButton("↗  BUY", GREEN) { manualOrder() }, LinearLayout.LayoutParams(0, dp(56), 1f))
+            addView(actionButton("↗  BUY", GREEN) { openManual("BUY") }, LinearLayout.LayoutParams(0, dp(56), 1f))
             addView(spaceW(8))
-            addView(actionButton("↘  SELL", RED) { manualOrder() }, LinearLayout.LayoutParams(0, dp(56), 1f))
+            addView(actionButton("↘  SELL", RED) { openManual("SELL") }, LinearLayout.LayoutParams(0, dp(56), 1f))
         })
         setPadding(dp(2), dp(2), dp(2), dp(8))
     }
@@ -476,14 +585,14 @@ class Mt5FloatingPanelService : Service() {
         private val paint = Paint(3)
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
-            paint.color = Color.rgb(75, 105, 128)
+            paint.color = if (auto) GREEN else Color.rgb(75, 105, 128)
             paint.style = Paint.Style.FILL
             val h = height.toFloat()
             canvas.drawRoundRect(0f, 0f, width.toFloat(), h, h/2f, h/2f, paint)
             paint.color = WHITE
-            canvas.drawCircle(h/2f, h/2f, h*.39f, paint)
+            canvas.drawCircle(if (auto) width - h/2f else h/2f, h/2f, h*.39f, paint)
         }
-        init { contentDescription = "Auto Order OFF" }
+        init { contentDescription = "Auto Scan" }
     }
 
     private inner class StatusMark(private val direction: Int) : View(this@Mt5FloatingPanelService) {
@@ -593,8 +702,8 @@ class Mt5FloatingPanelService : Service() {
 
     private fun detailLine(title: String, value: String, glyph: String) = row().apply {
         addView(DetailGlyph(glyph), LinearLayout.LayoutParams(dp(22), dp(22)))
-        addView(label(title, 14, WHITE), LinearLayout.LayoutParams(dp(65), -1))
-        addView(label(": $value", 14, WHITE), LinearLayout.LayoutParams(0, -1, 1f))
+        addView(label(title, 13, WHITE), LinearLayout.LayoutParams(dp(50), -1))
+        addView(label(": $value", 13, WHITE).apply { maxLines = 1 }, LinearLayout.LayoutParams(0, -1, 1f))
     }
 
     private fun tabButton(text: String, selected: Boolean, click: () -> Unit) =
@@ -654,14 +763,6 @@ class Mt5FloatingPanelService : Service() {
         setOnClickListener { click() }
     }
 
-    private fun manualOrder() {
-        Toast.makeText(this, "Panel hanya memberi sinyal. Tekan BUY/SELL di aplikasi MT5.", Toast.LENGTH_SHORT).show()
-    }
-
-    private fun inactive() {
-        Toast.makeText(this, "Fitur ini belum tersedia. Panel hanya memberi sinyal.", Toast.LENGTH_SHORT).show()
-    }
-
     private fun label(text: String, size: Int, color: Int, bold: Boolean = false) =
         TextView(this).apply {
             this.text = text
@@ -702,7 +803,9 @@ class Mt5FloatingPanelService : Service() {
 
     override fun onDestroy() {
         scanId++
+        auto = false
         handler.removeCallbacksAndMessages(null)
+        runCatching { recognizer.close() }
         panel?.let { runCatching { wm.removeView(it) } }; panel = null; super.onDestroy()
     }
     override fun onBind(intent: Intent?): IBinder? = null
