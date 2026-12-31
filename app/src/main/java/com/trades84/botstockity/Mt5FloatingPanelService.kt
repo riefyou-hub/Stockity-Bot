@@ -32,6 +32,36 @@ class Mt5FloatingPanelService : Service() {
     private var scanning = false
     private var scanId = 0
 
+    private fun settings() = getSharedPreferences("mt5_panel", MODE_PRIVATE)
+    private fun difference() =
+        settings().getInt("difference_points", Mt5Analysis.DEFAULT_DIFFERENCE).coerceIn(1, 50)
+
+    private fun changeDifference(step: Int) {
+        val value = (difference() + step).coerceIn(1, 50)
+        settings().edit().putInt("difference_points", value).apply()
+        signal = signal?.let {
+            val (action, reason) = Mt5Analysis.decide(it.factors, it.filterPassed, value)
+            it.copy(action = action, note = reason)
+        }
+        render()
+    }
+
+    private fun settingCard() = col().apply {
+        background = bg(CARD, 14, BORDER, 2)
+        setPadding(dp(16), dp(14), dp(16), dp(18))
+        addView(label("SETTING MT5", 18, CYAN, true))
+        addView(label("Selisih poin minimum (1–50)", 14, WHITE).apply { setPadding(0, dp(14), 0, dp(6)) })
+        addView(row().apply {
+            listOf(-5, -1).forEach { step -> addView(controlStep("$step") { changeDifference(step) }) }
+            addView(label("${difference()}", 24, WHITE, true).apply { gravity = Gravity.CENTER },
+                LinearLayout.LayoutParams(0, dp(44), 1f))
+            listOf(1, 5).forEach { step -> addView(controlStep("+$step") { changeDifference(step) }) }
+        })
+        addView(label("Minimal faktor searah: ${Mt5Analysis.MINIMUM_ALIGNED} dari 10", 14, WHITE).apply {
+            setPadding(0, dp(14), 0, 0)
+        })
+    }
+
     private fun actionColor() = when (signal?.action) { "BUY" -> GREEN; "SELL" -> RED; else -> WHITE }
 
     private fun scan() {
@@ -77,7 +107,7 @@ class Mt5FloatingPanelService : Service() {
         val cropped = android.graphics.Bitmap.createBitmap(copy, 0, found.top,
             (found.axisX + 1).coerceAtMost(copy.width), (found.bottom - found.top).coerceAtLeast(1))
 
-        val result = Mt5Analysis.evaluate(found.candles)
+        val result = Mt5Analysis.evaluate(found.candles, difference())
         val text = if (result == null) {
             "Candle kurang: ${found.candles.size} terbaca, butuh ${Mt5Analysis.MINIMUM_CANDLES + 1}"
         } else {
@@ -297,10 +327,10 @@ class Mt5FloatingPanelService : Service() {
                 })
             }
             "Order" -> root.addView(infoCard("ORDER MT5", "Koneksi akun MT5 belum diaktifkan.\nTampilan order akan tersedia setelah sumber data terhubung."))
-            "Setting" -> root.addView(infoCard("SETTING MT5", "Mode tampilan: Fullscreen, Compact, dan Icon Floating.\nKoneksi akun belum aktif."))
+            "Setting" -> root.addView(settingCard())
             else -> {
                 val detail = signal?.let { s ->
-                    "Skor ${"%.3f".format(java.util.Locale.US, s.score)}\n" + s.factors.joinToString("\n") {
+                    "${s.action}: ${s.note}\nSkor ${"%.3f".format(java.util.Locale.US, s.score)} • searah BUY ${s.buyAligned}, SELL ${s.sellAligned}\n" + s.factors.joinToString("\n") {
                         "${it.name}: ${"%+.3f".format(java.util.Locale.US, it.strength)}"
                     }
                 } ?: "Belum ada hasil."
