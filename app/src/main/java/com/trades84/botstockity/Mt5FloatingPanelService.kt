@@ -11,7 +11,6 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 
@@ -148,12 +147,14 @@ class Mt5FloatingPanelService : Service() {
             val column = col()
             names.drop(side * 5).take(5).forEachIndexed { index, name ->
                 val status = if (name == "Stochastic") "—" else "✓"
-                column.addView(label("▥  $name", 14, WHITE).apply {
-                    setPadding(dp(8), dp(7), 0, dp(7))
+                column.addView(row().apply {
                     background = bg(if (index % 2 == 0) PANEL else CARD, 4, BORDER, 1)
+                    setPadding(dp(8), 0, dp(8), 0)
+                    addView(label("▥  $name", 13, WHITE), LinearLayout.LayoutParams(0, -1, 1f))
+                    addView(label(status, 15, if (status == "✓") GREEN else Color.LTGRAY, true).apply {
+                        gravity = Gravity.CENTER
+                    })
                 }, LinearLayout.LayoutParams(-1, dp(37)))
-                // Status is placed as a trailing aligned marker in a separate compact row.
-                column.getChildAt(column.childCount - 1).contentDescription = "$name $status"
             }
             grid.addView(column, LinearLayout.LayoutParams(0, -2, 1f))
             if (side == 0) grid.addView(spaceW(6))
