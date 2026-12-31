@@ -61,23 +61,56 @@ class Mt5FloatingPanelService : Service() {
     }
 
     private inner class MiniBubble : View(this@Mt5FloatingPanelService) {
-        private val p=Paint(3)
+        private val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
-            val d=minOf(width,height).toFloat(); val cx=width/2f; val cy=height/2f
-            p.style=Paint.Style.FILL; p.color=DARK
-            canvas.drawCircle(cx,cy,d*.48f,p)
-            p.style=Paint.Style.STROKE; p.strokeWidth=dp(2).toFloat(); p.color=CYAN
-            canvas.drawCircle(cx,cy,d*.48f,p)
-            val colors=listOf(Color.rgb(255,205,0),Color.rgb(0,145,240),Color.rgb(0,205,112),Color.rgb(0,125,210),Color.rgb(255,175,0))
-            val offsets=listOf(-.23f to .08f,.21f to .10f,-.03f to -.25f,.02f to .25f,.25f to -.12f)
-            p.style=Paint.Style.FILL
-            offsets.forEachIndexed { i,o -> p.color=colors[i]; canvas.drawCircle(cx+o.first*d*.58f,cy-d*.02f+o.second*d*.62f,d*.105f,p) }
-            p.color=WHITE; canvas.drawCircle(cx,cy-d*.025f,d*.145f,p)
-            p.color=DARK; p.textAlign=Paint.Align.CENTER; p.typeface=Typeface.create("sans-serif-black",Typeface.BOLD); p.textSize=d*.19f
-            canvas.drawText("5",cx,cy+d*.045f,p)
-            p.color=WHITE; p.textSize=d*.19f; p.typeface=Typeface.DEFAULT_BOLD
-            canvas.drawText("MT5",cx,cy+d*.37f,p)
+            val d = minOf(width, height).toFloat()
+            val cx = width / 2f
+            val cy = height / 2f
+
+            // Circular dark badge and cyan outline from the approved MT5 reference.
+            p.shader = null
+            p.style = Paint.Style.FILL
+            p.color = DARK
+            canvas.drawCircle(cx, cy, d * .485f, p)
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = d * .022f
+            p.color = CYAN
+            canvas.drawCircle(cx, cy, d * .485f, p)
+
+            // Five glossy MT5 petals, arranged and proportioned like the reference artwork.
+            val petals = listOf(
+                Triple(-.015f, -.235f, Color.rgb(0, 196, 111)),  // green, top
+                Triple(.225f, -.045f, Color.rgb(255, 171, 0)),   // amber, upper-right
+                Triple(.155f, .205f, Color.rgb(0, 139, 224)),    // blue, lower-right
+                Triple(-.105f, .235f, Color.rgb(0, 112, 202)),   // deep blue, bottom
+                Triple(-.245f, .105f, Color.rgb(255, 204, 0))    // yellow, left
+            )
+            val radius = d * .145f
+            petals.forEach { (ox, oy, color) ->
+                val x = cx + ox * d
+                val y = cy + oy * d
+                p.style = Paint.Style.FILL
+                p.color = color
+                canvas.drawCircle(x, y, radius, p)
+                p.color = Color.argb(72, 255, 255, 255)
+                canvas.drawCircle(x - radius * .28f, y - radius * .38f, radius * .34f, p)
+            }
+
+            // White center disc and the dark numeral 5.
+            p.color = Color.WHITE
+            canvas.drawCircle(cx, cy - d * .015f, d * .155f, p)
+            p.color = Color.rgb(7, 24, 42)
+            p.textAlign = Paint.Align.CENTER
+            p.typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
+            p.textSize = d * .205f
+            canvas.drawText("5", cx, cy + d * .055f, p)
+
+            // MT5 wordmark sits below the emblem, inside the cyan ring.
+            p.color = Color.WHITE
+            p.textSize = d * .155f
+            p.typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            canvas.drawText("MT5", cx, cy + d * .365f, p)
         }
     }
 
