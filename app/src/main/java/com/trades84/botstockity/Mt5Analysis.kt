@@ -38,17 +38,18 @@ object Mt5Analysis {
         val bollinger = Stage5CAnalysis.bollingerEma(closed, 0, 45)
         val optional = OptionalFactorAnalysis.evaluate(closed)
         fun extra(name: String) = optional[name]?.strength ?: 0.0
+        // Nama dan urutan sama dengan Engine Analysis.
         val factors = listOf(
             Factor("Trend", base.trend?.strength ?: 0.0),
-            Factor("Momentum", base.momentum?.strength ?: 0.0),
             Factor("Price Action", priceZones.priceAction.strength),
-            Factor("MACD", extra("MACD (12,26,9)")),
-            Factor("Candle Pattern", pattern.strength),
-            Factor("MA / EMA", bollinger.strength),
-            Factor("RSI", extra("RSI (14)")),
-            Factor("Stochastic", extra("Stochastic (14,3,3)")),
-            Factor("Support/Resist", priceZones.supportResistance.strength),
-            Factor("Market Strength", extra("ADX (14)"))
+            Factor("Support / Resistance", priceZones.supportResistance.strength),
+            Factor("Momentum", base.momentum?.strength ?: 0.0),
+            Factor("Candlestick", pattern.strength),
+            Factor("Bollinger + EMA", bollinger.strength),
+            Factor("RSI (14)", extra("RSI (14)")),
+            Factor("MACD (12,26,9)", extra("MACD (12,26,9)")),
+            Factor("Stochastic (14,3,3)", extra("Stochastic (14,3,3)")),
+            Factor("ADX (14)", extra("ADX (14)"))
         )
         val score = factors.sumOf { it.strength } / factors.size
         val action = when {

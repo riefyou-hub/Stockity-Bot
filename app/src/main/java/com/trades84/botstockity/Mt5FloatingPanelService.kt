@@ -350,9 +350,9 @@ class Mt5FloatingPanelService : Service() {
         addView(label("10 FAKTOR ANALYSIS                         ⌄", 17, CYAN, true).apply {
             setPadding(dp(14), dp(12), dp(10), dp(12))
         })
-        // Volume tidak terlihat di chart MT5, jadi diganti faktor yang bisa dihitung.
-        val names = listOf("Trend", "Momentum", "Price Action", "MACD", "Candle Pattern",
-            "MA / EMA", "RSI", "Stochastic", "Support/Resist", "Market Strength")
+        // Sama dengan daftar faktor di Engine Analysis.
+        val names = listOf("Trend", "Price Action", "Support / Resistance", "Momentum", "Candlestick",
+            "Bollinger + EMA", "RSI (14)", "MACD (12,26,9)", "Stochastic (14,3,3)", "ADX (14)")
         val grid = row()
         for (side in 0..1) {
             val column = col()
@@ -362,7 +362,7 @@ class Mt5FloatingPanelService : Service() {
                     background = bg(if (index % 2 == 0) PANEL else CARD, 4, BORDER, 1)
                     setPadding(dp(7), 0, dp(7), 0)
                     addView(FactorGlyph(name), LinearLayout.LayoutParams(dp(22), dp(20)))
-                    addView(label(name, 13, WHITE), LinearLayout.LayoutParams(0, -1, 1f))
+                    addView(label(name, 11, WHITE).apply { maxLines = 1 }, LinearLayout.LayoutParams(0, -1, 1f))
                     addView(StatusMark(direction), LinearLayout.LayoutParams(dp(22), dp(22)))
                 }, LinearLayout.LayoutParams(-1, dp(32)))
             }
@@ -484,16 +484,15 @@ class Mt5FloatingPanelService : Service() {
             super.onDraw(canvas)
             val l=dp(3).toFloat(); val t=dp(3).toFloat(); val r=width-dp(3).toFloat(); val b=height-dp(3).toFloat()
             when (factor) {
-                "Trend", "Momentum", "Market Strength" -> {
+                "Trend", "Momentum", "ADX (14)" -> {
                     val base=b-dp(1)
                     for(i in 0..3) { val x=l+i*dp(4); val h=dp(4+i*2).toFloat(); canvas.drawRoundRect(x,base-h,x+dp(2),base,dp(1).toFloat(),dp(1).toFloat(),paint) }
                 }
-                "Volume" -> { canvas.drawCircle((l+r)/2,(t+b)/2,dp(5).toFloat(),paint); canvas.drawLine(l,b,r,t,paint) }
-                "Volatilitas" -> { val p=Path().apply { moveTo(l,b); lineTo(l+dp(4),t+dp(5)); lineTo(l+dp(8),b-dp(4)); lineTo(r,t) }; canvas.drawPath(p,paint) }
-                "Candle Pattern" -> for(i in 0..2) { val x=l+i*dp(5); canvas.drawLine(x,(t+b)/2-dp(7),x,(t+b)/2+dp(7),paint); canvas.drawRect(x-dp(1),t+dp(4),x+dp(2),b-dp(4),paint) }
-                "MA / EMA" -> { val p=Path().apply { moveTo(l,b-dp(2)); cubicTo(l+dp(5),t,l+dp(8),b,l+dp(13),t+dp(2)) }; canvas.drawPath(p,paint) }
-                "RSI" -> { canvas.drawArc(RectF(l,t,r,b),180f,180f,false,paint); canvas.drawLine(l,(t+b)/2,r,(t+b)/2,paint) }
-                "Stochastic" -> { canvas.drawLine(l,t+dp(4),r,b-dp(3),paint); canvas.drawLine(l,b-dp(3),r,t+dp(4),paint) }
+                "MACD (12,26,9)" -> { val p=Path().apply { moveTo(l,b); lineTo(l+dp(4),t+dp(5)); lineTo(l+dp(8),b-dp(4)); lineTo(r,t) }; canvas.drawPath(p,paint) }
+                "Candlestick" -> for(i in 0..2) { val x=l+i*dp(5); canvas.drawLine(x,(t+b)/2-dp(7),x,(t+b)/2+dp(7),paint); canvas.drawRect(x-dp(1),t+dp(4),x+dp(2),b-dp(4),paint) }
+                "Bollinger + EMA" -> { val p=Path().apply { moveTo(l,b-dp(2)); cubicTo(l+dp(5),t,l+dp(8),b,l+dp(13),t+dp(2)) }; canvas.drawPath(p,paint) }
+                "RSI (14)" -> { canvas.drawArc(RectF(l,t,r,b),180f,180f,false,paint); canvas.drawLine(l,(t+b)/2,r,(t+b)/2,paint) }
+                "Stochastic (14,3,3)" -> { canvas.drawLine(l,t+dp(4),r,b-dp(3),paint); canvas.drawLine(l,b-dp(3),r,t+dp(4),paint) }
                 else -> { canvas.drawRect(l,t,r,b,paint); canvas.drawLine(l,(t+b)/2,r,(t+b)/2,paint) }
             }
         }
