@@ -3,6 +3,10 @@ package com.trades84.botstockity
 import android.app.Service
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.IBinder
@@ -71,8 +75,11 @@ class Mt5FloatingPanelService : Service() {
         }
         val header = row().apply {
             addView(col().apply {
-                addView(label("⑤  MT5 FLOATING PANEL", 17, WHITE, true))
-                addView(label("     MetaTrader 5 • Floating Assistant", 12, WHITE))
+                addView(Mt5Logo(), LinearLayout.LayoutParams(dp(42), dp(42)))
+                addView(col().apply {
+                    addView(label("MT5 FLOATING PANEL", 17, WHITE, true))
+                    addView(label("MetaTrader 5 • Floating Assistant", 12, WHITE))
+                }.apply { setPadding(dp(6), 0, 0, 0) }, LinearLayout.LayoutParams(0, dp(48), 1f))
             }, LinearLayout.LayoutParams(0, dp(48), 1f))
             addView(headerButton("⛶") { mode = COMPACT; render() })
             addView(headerButton("—") { mode = MIN; render() })
@@ -124,7 +131,7 @@ class Mt5FloatingPanelService : Service() {
             addView(label("SINYAL SAAT INI", 15, WHITE, true))
             addView(label("BUY ↗", 43, GREEN, true))
             addView(label("Kekuatan:", 13, WHITE))
-            addView(label("▮ ▮ ▮ ▮ ▮ ▯", 22, GREEN, true))
+            addView(StrengthBars(), LinearLayout.LayoutParams(dp(118), dp(28)))
         }
         addView(left, LinearLayout.LayoutParams(0, -2, 1f))
         addView(col().apply {
@@ -148,14 +155,13 @@ class Mt5FloatingPanelService : Service() {
         for (side in 0..1) {
             val column = col()
             names.drop(side * 5).take(5).forEachIndexed { index, name ->
-                val status = if (name == "Stochastic") "—" else "✓"
+                val active = name != "Stochastic"
                 column.addView(row().apply {
                     background = bg(if (index % 2 == 0) PANEL else CARD, 4, BORDER, 1)
-                    setPadding(dp(8), 0, dp(8), 0)
-                    addView(label("▥  $name", 13, WHITE), LinearLayout.LayoutParams(0, -1, 1f))
-                    addView(label(status, 15, if (status == "✓") GREEN else Color.LTGRAY, true).apply {
-                        gravity = Gravity.CENTER
-                    })
+                    setPadding(dp(7), 0, dp(7), 0)
+                    addView(FactorGlyph(name), LinearLayout.LayoutParams(dp(22), dp(20)))
+                    addView(label(name, 13, WHITE), LinearLayout.LayoutParams(0, -1, 1f))
+                    addView(StatusMark(active), LinearLayout.LayoutParams(dp(22), dp(22)))
                 }, LinearLayout.LayoutParams(-1, dp(32)))
             }
             grid.addView(column, LinearLayout.LayoutParams(0, -2, 1f))
@@ -194,6 +200,74 @@ class Mt5FloatingPanelService : Service() {
             addView(actionButton("↘  SELL", RED) { inactive() }, LinearLayout.LayoutParams(0, dp(56), 1f))
         })
         setPadding(dp(2), dp(2), dp(2), dp(8))
+    }
+
+    private inner class StatusMark(private val active: Boolean) : View(this@Mt5FloatingPanelService) {
+        private val paint = Paint(3)
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val cx = width / 2f; val cy = height / 2f; val radius = dp(9).toFloat()
+            paint.color = if (active) GREEN else Color.rgb(145, 158, 171)
+            paint.style = Paint.Style.FILL
+            if (active) {
+                canvas.drawCircle(cx, cy, radius, paint)
+                paint.color = DARK; paint.strokeWidth = dp(2).toFloat()
+                paint.style = Paint.Style.STROKE
+                val path = Path().apply { moveTo(cx-dp(4),cy); lineTo(cx-dp(1),cy+dp(3)); lineTo(cx+dp(5),cy-dp(4)) }
+                canvas.drawPath(path, paint)
+            } else {
+                paint.strokeWidth = dp(2).toFloat()
+                canvas.drawLine(cx-dp(5),cy,cx+dp(5),cy,paint)
+            }
+        }
+    }
+
+    private inner class FactorGlyph(private val factor: String) : View(this@Mt5FloatingPanelService) {
+        private val paint = Paint(3).apply { color = CYAN; style = Paint.Style.STROKE; strokeWidth = dp(1.8f).toFloat(); strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val l=dp(3).toFloat(); val t=dp(3).toFloat(); val r=width-dp(3).toFloat(); val b=height-dp(3).toFloat()
+            when (factor) {
+                "Trend", "Momentum", "Market Strength" -> {
+                    val base=b-dp(1)
+                    for(i in 0..3) { val x=l+i*dp(4); val h=dp(4+i*2).toFloat(); canvas.drawRoundRect(x,base-h,x+dp(2),base,dp(1).toFloat(),dp(1).toFloat(),paint) }
+                }
+                "Volume" -> { canvas.drawCircle((l+r)/2,(t+b)/2,dp(5).toFloat(),paint); canvas.drawLine(l,b,r,t,paint) }
+                "Volatilitas" -> { val p=Path().apply { moveTo(l,b); lineTo(l+dp(4),t+dp(5)); lineTo(l+dp(8),b-dp(4)); lineTo(r,t) }; canvas.drawPath(p,paint) }
+                "Candle Pattern" -> for(i in 0..2) { val x=l+i*dp(5); canvas.drawLine(x,(t+b)/2-dp(7),x,(t+b)/2+dp(7),paint); canvas.drawRect(x-dp(1),t+dp(4),x+dp(2),b-dp(4),paint) }
+                "MA / EMA" -> { val p=Path().apply { moveTo(l,b-dp(2)); cubicTo(l+dp(5),t,l+dp(8),b,l+dp(13),t+dp(2)) }; canvas.drawPath(p,paint) }
+                "RSI" -> { canvas.drawArc(RectF(l,t,r,b),180f,180f,false,paint); canvas.drawLine(l,(t+b)/2,r,(t+b)/2,paint) }
+                "Stochastic" -> { canvas.drawLine(l,t+dp(4),r,b-dp(3),paint); canvas.drawLine(l,b-dp(3),r,t+dp(4),paint) }
+                else -> { canvas.drawRect(l,t,r,b,paint); canvas.drawLine(l,(t+b)/2,r,(t+b)/2,paint) }
+            }
+        }
+    }
+
+    private inner class StrengthBars : View(this@Mt5FloatingPanelService) {
+        private val paint=Paint(3)
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val heights=listOf(10,14,18,22,26,30)
+            val gap=dp(5).toFloat(); val barW=dp(8).toFloat()
+            heights.forEachIndexed { i,h ->
+                val x=dp(3)+i*(barW+gap); val top=height-dp(h).toFloat()
+                paint.color=if(i==5) Color.rgb(91,108,123) else GREEN
+                canvas.drawRoundRect(x,top,x+barW,height-dp(2),dp(1).toFloat(),dp(1).toFloat(),paint)
+            }
+        }
+    }
+
+    private inner class Mt5Logo : View(this@Mt5FloatingPanelService) {
+        private val paint=Paint(3)
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val s=minOf(width,height).toFloat(); val cx=width/2f; val cy=height/2f
+            val dots=listOf(Triple(-.22f,.12f,Color.rgb(255,205,0)),Triple(.20f,.15f,Color.rgb(0,145,240)),Triple(-.02f,-.25f,Color.rgb(0,190,105)),Triple(.02f,.27f,Color.rgb(0,125,210)),Triple(.25f,-.12f,Color.rgb(255,180,0)))
+            dots.forEach { (x,y,color) -> paint.color=color; paint.style=Paint.Style.FILL; canvas.drawCircle(cx+x*s,cy+y*s,s*.19f,paint) }
+            paint.color=Color.WHITE; canvas.drawCircle(cx,cy,s*.23f,paint)
+            paint.color=Color.rgb(12,35,55); paint.textAlign=Paint.Align.CENTER; paint.typeface=Typeface.DEFAULT_BOLD; paint.textSize=s*.36f
+            canvas.drawText("5",cx,cy+s*.13f,paint)
+        }
     }
 
     private fun infoCard(title: String, body: String) = col().apply {
