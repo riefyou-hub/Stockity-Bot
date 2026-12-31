@@ -211,12 +211,13 @@ class MainActivity : Activity() {
                       const r=e.getBoundingClientRect(),s=getComputedStyle(e);
                       return r.width>0&&r.height>0&&s.display!=='none'&&s.visibility!=='hidden'&&Number(s.opacity||1)>0;
                     };
-                    const headers=[...document.querySelectorAll('header,[class*="header"],[class*="topbar"],[class*="top-bar"]')]
-                      .filter(e=>visible(e)&&/Akun\\s+(demo|real|riil)/i.test(e.innerText||''));
-                    const account=headers.length===1?(headers[0].innerText||''):'';
-                    const demo=/Akun\\s+demo/i.test(account),real=/Akun\\s+(real|riil)/i.test(account);
-                    if(url.origin!=='https://stockitymob.com'||url.pathname!=='/trading'||headers.length!==1||!(demo!==real)){
-                      report(false,'','account-header-uncertain');return 'rejected';
+                    // Header Stockity tersusun dari beberapa elemen bersarang.
+                    // Validasi teks halaman agar tidak gagal karena beberapa ancestor cocok.
+                    const pageText=String(document.body?.innerText||'').replace(/\\s+/g,' ').trim();
+                    const demo=/\\bAkun\\s+demo\\b/i.test(pageText);
+                    const real=/\\bAkun\\s+(?:real|riil)\\b/i.test(pageText);
+                    if(url.origin!=='https://stockitymob.com'||url.pathname!=='/trading'||!demo||real){
+                      report(false,'',url.origin!=='https://stockitymob.com'||url.pathname!=='/trading'?'wrong-page':'demo-account-not-confirmed');return 'rejected';
                     }
                     const inputs=[...document.querySelectorAll('way-input-controls.amount input')].filter(visible);
                     if(inputs.length!==1){report(false,'','visible-selector-count-'+inputs.length);return 'rejected';}
@@ -224,19 +225,24 @@ class MainActivity : Activity() {
                     if(!(input instanceof HTMLInputElement)||input.disabled||input.readOnly){
                       report(false,'','input-not-editable');return 'rejected';
                     }
-                    const desired='Rp'+expected;
+                    const desired=input.type==='number'?expected:'Rp'+expected;
                     input.focus();
-                    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,desired);
+                    const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')?.set;
+                    if(!setter){report(false,'','native-value-setter-unavailable');return 'rejected';}
+                    setter.call(input,desired);
                     input.dispatchEvent(new InputEvent('input',{bubbles:true,composed:true,inputType:'insertText',data:desired}));
                     input.dispatchEvent(new Event('change',{bubbles:true,composed:true}));
+                    input.dispatchEvent(new Event('blur',{bubbles:false,composed:true}));
                     input.blur();
                     let checks=0,stable=0,last='';
                     const verify=()=>{
-                      if(!input.isConnected||!visible(input)){report(false,last,'input-replaced-or-hidden');return;}
-                      const actual=String(input.value||'').replace(/\\D/g,'');
+                      const current=[...document.querySelectorAll('way-input-controls.amount input')].filter(visible);
+                      if(current.length!==1){report(false,last,'input-replaced-or-ambiguous');return;}
+                      const active=current[0];
+                      const actual=String(active.value||'').replace(/\\D/g,'');
                       stable=actual===expected?stable+1:0;last=actual;checks++;
                       if(stable>=3){report(true,actual,'verified-stable');return;}
-                      if(checks>=12){report(false,actual,actual===expected?'value-not-stable':'mismatch');return;}
+                      if(checks>=16){report(false,actual,actual===expected?'value-not-stable':'mismatch');return;}
                       setTimeout(verify,150);
                     };
                     setTimeout(verify,180);
