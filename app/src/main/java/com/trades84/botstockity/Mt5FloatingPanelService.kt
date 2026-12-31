@@ -216,7 +216,7 @@ class Mt5FloatingPanelService : Service() {
     }
 
     private inner class DetailGlyph(private val kind: String) : View(this@Mt5FloatingPanelService) {
-        private val p = Paint(3).apply { color=WHITE; style=Paint.Style.STROKE; strokeWidth=dp(1.8f).toInt().toFloat(); strokeCap=Paint.Cap.ROUND; strokeJoin=Paint.Join.ROUND }
+        private val p = Paint(3).apply { color=WHITE; style=Paint.Style.STROKE; strokeWidth=dp(2).toFloat(); strokeCap=Paint.Cap.ROUND; strokeJoin=Paint.Join.ROUND }
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas); val l=dp(3).toFloat(); val t=dp(3).toFloat(); val r=width-dp(3).toFloat(); val b=height-dp(3).toFloat()
             when(kind) {
