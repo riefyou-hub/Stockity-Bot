@@ -538,7 +538,7 @@ class Mt5FloatingPanelService : Service() {
                 root.addView(resultRecordCard())
                 root.addView(space(6))
                 root.addView(label("●  ${status}", 12, GREEN).apply { setPadding(dp(8), dp(8), dp(4), dp(4)) })
-                root.addView(label("▤  Platform: MT5     ● Terhubung     ◷ Scan terakhir: ${java.text.SimpleDateFormat(\"HH:mm\", java.util.Locale.US).format(java.util.Date())}", 11, WHITE).apply {
+                root.addView(label("▤  Platform: MT5     ● Terhubung     ◷ Scan terakhir: ${java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date())}", 11, WHITE).apply {
                     background = bg(PANEL, 12, CYAN, 1); setPadding(dp(10), dp(10), dp(10), dp(10))
                 })
             }
