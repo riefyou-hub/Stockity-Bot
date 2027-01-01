@@ -538,6 +538,9 @@ class Mt5FloatingPanelService : Service() {
                 root.addView(resultRecordCard())
                 root.addView(space(6))
                 root.addView(label("●  \${status}", 12, GREEN).apply { setPadding(dp(8), dp(8), dp(4), dp(4)) })
+                root.addView(label("▤  Platform: MT5     ● Terhubung     ◷ Scan terakhir: \${java.text.SimpleDateFormat(\"HH:mm\", java.util.Locale.US).format(java.util.Date())}", 11, WHITE).apply {
+                    background = bg(PANEL, 12, CYAN, 1); setPadding(dp(10), dp(10), dp(10), dp(10))
+                })
             }
             "Setting" -> {
                 root.addView(navRow())
@@ -650,7 +653,7 @@ class Mt5FloatingPanelService : Service() {
     }
 
     private fun signalCard() = row().apply {
-        background = bg(CARD, 14, BORDER, 2)
+        background = bg(CARD, 14, CYAN, 2)
         setPadding(dp(14), dp(12), dp(12), dp(12))
         val left = col().apply {
             addView(label("SINYAL SAAT INI", 15, WHITE, true))
@@ -672,7 +675,7 @@ class Mt5FloatingPanelService : Service() {
     }
 
     private fun factorCard() = col().apply {
-        background = bg(PANEL, 14, BORDER, 2)
+        background = bg(PANEL, 14, CYAN, 2)
         addView(label("10 FAKTOR ANALYSIS                         ⌄", 17, CYAN, true).apply {
             setPadding(dp(14), dp(12), dp(10), dp(12))
         })
@@ -685,7 +688,7 @@ class Mt5FloatingPanelService : Service() {
             names.drop(side * 5).take(5).forEachIndexed { index, name ->
                 val direction = signal?.factors?.firstOrNull { it.name == name }?.direction ?: 0
                 column.addView(row().apply {
-                    background = bg(if (index % 2 == 0) PANEL else CARD, 4, BORDER, 1)
+                    background = bg(if (index % 2 == 0) PANEL else CARD, 8, CYAN, 1)
                     setPadding(dp(7), 0, dp(7), 0)
                     addView(FactorGlyph(name), LinearLayout.LayoutParams(dp(22), dp(20)))
                     addView(label(name, 11, WHITE).apply { maxLines = 1 }, LinearLayout.LayoutParams(0, -1, 1f))
