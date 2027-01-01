@@ -200,34 +200,61 @@ class MainActivity : Activity() {
             }
             val script = """
                 (function(target){
-                  const url=new URL(location.href);
-                  const headerNodes=[...document.querySelectorAll('header,[class*="header"],[class*="topbar"],[class*="top-bar"]')];
-                  const accountHeaders=headerNodes.filter(e=>{const r=e.getBoundingClientRect(),cs=getComputedStyle(e),t=e.innerText||'';return r.width>0&&r.height>0&&cs.display!=='none'&&cs.visibility!=='hidden'&&(/Akun\s+(demo|real|riil)/i.test(t))});
-                  const accountText=accountHeaders.length===1?(accountHeaders[0].innerText||''):'';
-                  const isDemo=/Akun\s+demo/i.test(accountText),isReal=/Akun\s+(real|riil)/i.test(accountText);
-                  if(url.origin!=='https://stockitymob.com'||url.pathname!=='/trading'||accountHeaders.length!==1||!(isDemo!==isReal))
-                    return JSON.stringify({ok:false,reason:'account-header-uncertain'});
-                  const nodes=document.querySelectorAll('way-input-controls.amount input');
-                  if(nodes.length!==1) return JSON.stringify({ok:false,reason:'selector-count-'+nodes.length});
-                  const input=nodes[0];
-                  if(!(input instanceof HTMLInputElement)) return JSON.stringify({ok:false,reason:'not-input'});
                   const expected=String(target);
-                  const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;
-                  setter.call(input,'Rp'+expected);
-                  input.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:'Rp'+expected}));
-                  input.dispatchEvent(new Event('change',{bubbles:true}));
-                  input.blur();
-                  setTimeout(()=>{
-                    const actual=String(input.value||'').replace(/\D/g,'');
-                    const ok=actual===expected;
-                    AndroidAmountResult.postMessage(JSON.stringify({ok:ok,actual:actual,expected:expected,reason:ok?'verified':'mismatch'}));
-                  },350);
-                  return JSON.stringify({ok:true,reason:'pending'});
+                  const report=(ok,actual,reason)=>AndroidAmountResult.postMessage(JSON.stringify({
+                    ok:!!ok,actual:String(actual||''),expected:expected,reason:String(reason||'unknown')
+                  }));
+                  try {
+                    const url=new URL(location.href);
+                    const visible=e=>{
+                      if(!e||!e.isConnected)return false;
+                      const r=e.getBoundingClientRect(),s=getComputedStyle(e);
+                      return r.width>0&&r.height>0&&s.display!=='none'&&s.visibility!=='hidden'&&Number(s.opacity||1)>0;
+                    };
+                    // Header Stockity tersusun dari beberapa elemen bersarang.
+                    // Validasi teks halaman agar tidak gagal karena beberapa ancestor cocok.
+                    const pageText=String(document.body?.innerText||'').replace(/\s+/g,' ').trim();
+                    const demo=/\bAkun\s+demo\b/i.test(pageText);
+                    const real=/\bAkun\s+(?:real|riil)\b/i.test(pageText);
+                    if(url.origin!=='https://stockitymob.com'||url.pathname!=='/trading'||demo===real){
+                      report(false,'',url.origin!=='https://stockitymob.com'||url.pathname!=='/trading'?'wrong-page':'account-not-confirmed');return 'rejected';
+                    }
+                    const inputs=[...document.querySelectorAll('way-input-controls.amount input')].filter(visible);
+                    if(inputs.length!==1){report(false,'','visible-selector-count-'+inputs.length);return 'rejected';}
+                    const input=inputs[0];
+                    if(!(input instanceof HTMLInputElement)||input.disabled||input.readOnly){
+                      report(false,'','input-not-editable');return 'rejected';
+                    }
+                    const desired=input.type==='number'?expected:'Rp'+expected;
+                    input.focus();
+                    const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')?.set;
+                    if(!setter){report(false,'','native-value-setter-unavailable');return 'rejected';}
+                    setter.call(input,desired);
+                    input.dispatchEvent(new InputEvent('input',{bubbles:true,composed:true,inputType:'insertText',data:desired}));
+                    input.dispatchEvent(new Event('change',{bubbles:true,composed:true}));
+                    input.dispatchEvent(new Event('blur',{bubbles:false,composed:true}));
+                    input.blur();
+                    let checks=0,stable=0,last='';
+                    const verify=()=>{
+                      const current=[...document.querySelectorAll('way-input-controls.amount input')].filter(visible);
+                      if(current.length!==1){report(false,last,'input-replaced-or-ambiguous');return;}
+                      const active=current[0];
+                      const actual=String(active.value||'').replace(/\D/g,'');
+                      stable=actual===expected?stable+1:0;last=actual;checks++;
+                      if(stable>=3){report(true,actual,'verified-stable');return;}
+                      if(checks>=16){report(false,actual,actual===expected?'value-not-stable':'mismatch');return;}
+                      setTimeout(verify,150);
+                    };
+                    setTimeout(verify,180);
+                    return 'pending';
+                  } catch(error) {
+                    report(false,'','exception-'+String(error&&error.message||error));return 'exception';
+                  }
                 })(TARGET_VALUE)
             """.trimIndent().replace("TARGET_VALUE", amount.toString())
             webView?.evaluateJavascript(script) { raw ->
-                if (raw == null || raw.contains("selector-count") || raw.contains("guard") || raw.contains("not-input")) {
-                    sendAmountResult(false, "Gagal: selector nominal tidak tepat satu, akun tidak terdeteksi pasti, atau halaman tidak memenuhi syarat.")
+                if (raw == null || raw == "null") {
+                    sendAmountResult(false, "Gagal: JavaScript verifikasi nominal tidak dapat dijalankan.")
                 }
             } ?: sendAmountResult(false, "Gagal: WebView tidak tersedia.")
         }
@@ -535,6 +562,18 @@ class MainActivity : Activity() {
             // Pastikan host browser aktif dahulu; halaman Strategi sendiri menyembunyikan browser.
             navigateToPage?.invoke(1)
             startActivity(Intent(this@MainActivity, EngineAnalysisActivity::class.java))
+        })
+        panelSection.addView(actionButton("PANEL MT5 FLOATING") {
+            if (Settings.canDrawOverlays(this@MainActivity)) {
+                startService(Intent(this@MainActivity, Mt5FloatingPanelService::class.java)
+                    .putExtra(Mt5FloatingPanelService.EXTRA_MODE, Mt5FloatingPanelService.FULL))
+            } else {
+                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:" + packageName)))
+                android.widget.Toast.makeText(this@MainActivity,
+                    "Aktifkan izin tampil di atas aplikasi, lalu tekan PANEL MT5 FLOATING.",
+                    android.widget.Toast.LENGTH_LONG).show()
+            }
         })
         analysisSections.add(panelSection)
         body.layoutParams = android.view.ViewGroup.LayoutParams(
@@ -865,7 +904,7 @@ class MainActivity : Activity() {
                         getSharedPreferences(AUTO_ORDER_PREFS, MODE_PRIVATE).edit()
                             .putString(LAST_APPLIED_AMOUNT, actual).apply()
                     }
-                    sendAmountResult(verified, if (verified) "Berhasil: nominal terverifikasi Rp$actual." else "Gagal: verifikasi nominal tidak cocok ($reason).")
+                    sendAmountResult(verified, if (verified) "Berhasil: nominal terverifikasi Rp$actual." else "Gagal: nominal mismatch. Target Rp$expected, terbaca Rp${actual.ifEmpty { "tidak terbaca" }} ($reason).")
                 }
             }
         }, "AndroidAmountResult")
