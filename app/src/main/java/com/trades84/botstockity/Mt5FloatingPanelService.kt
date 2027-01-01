@@ -877,7 +877,7 @@ class Mt5FloatingPanelService : Service() {
 
     private inner class FactorGlyph(private val factor: String) : View(this@Mt5FloatingPanelService) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = CYAN; style = Paint.Style.STROKE; strokeWidth = dp(2.2f).toFloat()
+            color = CYAN; style = Paint.Style.STROKE; strokeWidth = dp(2).toFloat()
             strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
         }
         override fun onDraw(canvas: Canvas) {
@@ -896,7 +896,7 @@ class Mt5FloatingPanelService : Service() {
                 "Support / Resistance" -> { canvas.drawLine(l,t+dp(3),r,t+dp(3),paint); canvas.drawLine(l,b-dp(3),r,b-dp(3),paint); canvas.drawLine(l+dp(3),t+dp(7),l+dp(3),b-dp(7),paint); canvas.drawLine(r-dp(3),t+dp(7),r-dp(3),b-dp(7),paint) }
                 "Momentum" -> { val base=b-dp(1); for(i in 0..3) { val x=l+i*dp(4); val h=dp(4+i*2).toFloat(); canvas.drawRoundRect(x,base-h,x+dp(2),base,dp(1).toFloat(),dp(1).toFloat(),paint) }; canvas.drawLine(l,t+dp(2),r,t+dp(2),paint) }
                 "Candlestick" -> for(i in 0..2) { val x=l+dp(4)+i*dp(5); canvas.drawLine(x,t+dp(1),x,b-dp(1),paint); canvas.drawRoundRect(x-dp(2),t+dp(4+i%2*3),x+dp(2),b-dp(5-i%2*2),dp(1).toFloat(),dp(1).toFloat(),paint) }
-                "Bollinger + EMA" -> { val upper=Path().apply { moveTo(l,b-dp(3)); cubicTo(l+dp(5),t,l+dp(9),t+dp(4),r,t+dp(2)) }; val lower=Path().apply { moveTo(l,t+dp(3)); cubicTo(l+dp(5),b,l+dp(9),b-dp(4),r,b-dp(2)) }; val mid=Path().apply { moveTo(l,b-dp(5)); cubicTo(l+dp(5),t+dp(5),l+dp(9),b-dp(2),r,t+dp(5)) }; canvas.drawPath(upper,paint); canvas.drawPath(lower,paint); paint.strokeWidth=dp(2.8f).toFloat(); canvas.drawPath(mid,paint) }
+                "Bollinger + EMA" -> { val upper=Path().apply { moveTo(l,b-dp(3)); cubicTo(l+dp(5),t,l+dp(9),t+dp(4),r,t+dp(2)) }; val lower=Path().apply { moveTo(l,t+dp(3)); cubicTo(l+dp(5),b,l+dp(9),b-dp(4),r,b-dp(2)) }; val mid=Path().apply { moveTo(l,b-dp(5)); cubicTo(l+dp(5),t+dp(5),l+dp(9),b-dp(2),r,t+dp(5)) }; canvas.drawPath(upper,paint); canvas.drawPath(lower,paint); paint.strokeWidth=dp(3).toFloat(); canvas.drawPath(mid,paint) }
                 "RSI (14)" -> { canvas.drawArc(RectF(l,t,r,b),180f,180f,false,paint); canvas.drawLine(l,(t+b)/2,r,(t+b)/2,paint); canvas.drawCircle((l+r)/2,(t+b)/2,dp(2).toFloat(),paint) }
                 "MACD (12,26,9)" -> { for(i in 0..3) { val x=l+i*dp(4); val h=dp(4+(i%2)*4).toFloat(); canvas.drawLine(x,b-dp(1),x,b-h,paint) }; val p=Path().apply { moveTo(l,b-dp(4)); lineTo(l+dp(4),t+dp(6)); lineTo(l+dp(8),b-dp(5)); lineTo(r,t+dp(1)) }; canvas.drawPath(p,paint) }
                 "Stochastic (14,3,3)" -> { val p1=Path().apply { moveTo(l,b-dp(2)); cubicTo(l+dp(5),t,l+dp(8),b,r,t+dp(2)) }; val p2=Path().apply { moveTo(l,t+dp(2)); cubicTo(l+dp(5),b,l+dp(8),t,r,b-dp(2)) }; canvas.drawPath(p1,paint); canvas.drawPath(p2,paint) }
