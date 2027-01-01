@@ -733,8 +733,12 @@ class Mt5FloatingPanelService : Service() {
 
     private fun factorCard() = col().apply {
         background = bg(PANEL, 14, CYAN, 2)
-        addView(label("10 FAKTOR ANALYSIS                         ⌄", 17, CYAN, true).apply {
-            setPadding(dp(14), dp(12), dp(10), dp(12))
+        addView(row().apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(ScannerIcon("chart", CYAN), LinearLayout.LayoutParams(dp(25), dp(25)))
+            addView(label(" 10 FAKTOR ANALYSIS", 17, CYAN, true), LinearLayout.LayoutParams(0, dp(42), 1f))
+            addView(label("⌄", 21, CYAN, true).apply { gravity = Gravity.CENTER; setPadding(0, 0, dp(12), 0) })
+            setPadding(dp(12), dp(3), 0, dp(3))
         })
         // Sama dengan daftar faktor di Engine Analysis.
         val names = listOf("Trend", "Price Action", "Support / Resistance", "Momentum", "Candlestick",
@@ -872,22 +876,33 @@ class Mt5FloatingPanelService : Service() {
     }
 
     private inner class FactorGlyph(private val factor: String) : View(this@Mt5FloatingPanelService) {
-        private val paint = Paint(3).apply { color = CYAN; style = Paint.Style.STROKE; strokeWidth = dp(2).toFloat(); strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = CYAN; style = Paint.Style.STROKE; strokeWidth = dp(2.2f).toFloat()
+            strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
+        }
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
-            val l=dp(3).toFloat(); val t=dp(3).toFloat(); val r=width-dp(3).toFloat(); val b=height-dp(3).toFloat()
-            when (factor) {
-                "Trend", "Momentum", "ADX (14)" -> {
-                    val base=b-dp(1)
-                    for(i in 0..3) { val x=l+i*dp(4); val h=dp(4+i*2).toFloat(); canvas.drawRoundRect(x,base-h,x+dp(2),base,dp(1).toFloat(),dp(1).toFloat(),paint) }
-                }
-                "MACD (12,26,9)" -> { val p=Path().apply { moveTo(l,b); lineTo(l+dp(4),t+dp(5)); lineTo(l+dp(8),b-dp(4)); lineTo(r,t) }; canvas.drawPath(p,paint) }
-                "Candlestick" -> for(i in 0..2) { val x=l+i*dp(5); canvas.drawLine(x,(t+b)/2-dp(7),x,(t+b)/2+dp(7),paint); canvas.drawRect(x-dp(1),t+dp(4),x+dp(2),b-dp(4),paint) }
-                "Bollinger + EMA" -> { val p=Path().apply { moveTo(l,b-dp(2)); cubicTo(l+dp(5),t,l+dp(8),b,l+dp(13),t+dp(2)) }; canvas.drawPath(p,paint) }
-                "RSI (14)" -> { canvas.drawArc(RectF(l,t,r,b),180f,180f,false,paint); canvas.drawLine(l,(t+b)/2,r,(t+b)/2,paint) }
-                "Stochastic (14,3,3)" -> { canvas.drawLine(l,t+dp(4),r,b-dp(3),paint); canvas.drawLine(l,b-dp(3),r,t+dp(4),paint) }
-                else -> { canvas.drawRect(l,t,r,b,paint); canvas.drawLine(l,(t+b)/2,r,(t+b)/2,paint) }
+            val l=dp(2).toFloat(); val t=dp(2).toFloat(); val r=width-dp(2).toFloat(); val b=height-dp(2).toFloat()
+            paint.color = when (factor) {
+                "Momentum", "RSI (14)" -> Color.rgb(40, 220, 255)
+                "Candlestick", "Price Action" -> Color.rgb(0, 245, 190)
+                "MACD (12,26,9)", "Bollinger + EMA" -> Color.rgb(80, 190, 255)
+                else -> CYAN
             }
+            paint.setShadowLayer(dp(5).toFloat(), 0f, 0f, paint.color)
+            when (factor) {
+                "Trend" -> { val p=Path().apply { moveTo(l,b-dp(2)); lineTo(l+dp(5),b-dp(8)); lineTo(l+dp(9),b-dp(5)); lineTo(r,t+dp(1)) }; canvas.drawPath(p,paint); canvas.drawLine(r-dp(5),t+dp(1),r,t+dp(1),paint); canvas.drawLine(r,t+dp(1),r,t+dp(6),paint) }
+                "Price Action" -> { canvas.drawRoundRect(l,t,r,b,dp(2).toFloat(),dp(2).toFloat(),paint); canvas.drawLine(l,(t+b)/2,r,(t+b)/2,paint); canvas.drawLine(l+dp(5),t+dp(3),l+dp(5),b-dp(3),paint) }
+                "Support / Resistance" -> { canvas.drawLine(l,t+dp(3),r,t+dp(3),paint); canvas.drawLine(l,b-dp(3),r,b-dp(3),paint); canvas.drawLine(l+dp(3),t+dp(7),l+dp(3),b-dp(7),paint); canvas.drawLine(r-dp(3),t+dp(7),r-dp(3),b-dp(7),paint) }
+                "Momentum" -> { val base=b-dp(1); for(i in 0..3) { val x=l+i*dp(4); val h=dp(4+i*2).toFloat(); canvas.drawRoundRect(x,base-h,x+dp(2),base,dp(1).toFloat(),dp(1).toFloat(),paint) }; canvas.drawLine(l,t+dp(2),r,t+dp(2),paint) }
+                "Candlestick" -> for(i in 0..2) { val x=l+dp(4)+i*dp(5); canvas.drawLine(x,t+dp(1),x,b-dp(1),paint); canvas.drawRoundRect(x-dp(2),t+dp(4+i%2*3),x+dp(2),b-dp(5-i%2*2),dp(1).toFloat(),dp(1).toFloat(),paint) }
+                "Bollinger + EMA" -> { val upper=Path().apply { moveTo(l,b-dp(3)); cubicTo(l+dp(5),t,l+dp(9),t+dp(4),r,t+dp(2)) }; val lower=Path().apply { moveTo(l,t+dp(3)); cubicTo(l+dp(5),b,l+dp(9),b-dp(4),r,b-dp(2)) }; val mid=Path().apply { moveTo(l,b-dp(5)); cubicTo(l+dp(5),t+dp(5),l+dp(9),b-dp(2),r,t+dp(5)) }; canvas.drawPath(upper,paint); canvas.drawPath(lower,paint); paint.strokeWidth=dp(2.8f).toFloat(); canvas.drawPath(mid,paint) }
+                "RSI (14)" -> { canvas.drawArc(RectF(l,t,r,b),180f,180f,false,paint); canvas.drawLine(l,(t+b)/2,r,(t+b)/2,paint); canvas.drawCircle((l+r)/2,(t+b)/2,dp(2).toFloat(),paint) }
+                "MACD (12,26,9)" -> { for(i in 0..3) { val x=l+i*dp(4); val h=dp(4+(i%2)*4).toFloat(); canvas.drawLine(x,b-dp(1),x,b-h,paint) }; val p=Path().apply { moveTo(l,b-dp(4)); lineTo(l+dp(4),t+dp(6)); lineTo(l+dp(8),b-dp(5)); lineTo(r,t+dp(1)) }; canvas.drawPath(p,paint) }
+                "Stochastic (14,3,3)" -> { val p1=Path().apply { moveTo(l,b-dp(2)); cubicTo(l+dp(5),t,l+dp(8),b,r,t+dp(2)) }; val p2=Path().apply { moveTo(l,t+dp(2)); cubicTo(l+dp(5),b,l+dp(8),t,r,b-dp(2)) }; canvas.drawPath(p1,paint); canvas.drawPath(p2,paint) }
+                "ADX (14)" -> { for(i in 0..3) { val x=l+i*dp(4); val h=dp(5+i*2).toFloat(); canvas.drawRoundRect(x,b-h,x+dp(2),b,dp(1).toFloat(),dp(1).toFloat(),paint) }; canvas.drawLine(l,t+dp(2),r,t+dp(2),paint) }
+            }
+            paint.clearShadowLayer()
         }
     }
 
