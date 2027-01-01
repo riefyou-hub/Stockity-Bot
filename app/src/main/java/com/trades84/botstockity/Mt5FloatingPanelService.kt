@@ -347,8 +347,8 @@ class Mt5FloatingPanelService : Service() {
     private fun render() {
         val v = when (mode) { MIN -> bubble(); COMPACT -> compact(); else -> full() }
         val p = WindowManager.LayoutParams(
-            if (mode == FULL) -1 else if (mode == COMPACT) dp(280) else dp(76),
-            if (mode == FULL) -1 else if (mode == COMPACT) dp(54) else dp(76),
+            if (mode == FULL) -1 else if (mode == COMPACT) dp(300) else dp(76),
+            if (mode == FULL) -1 else if (mode == COMPACT) dp(64) else dp(76),
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             android.graphics.PixelFormat.TRANSLUCENT
@@ -375,9 +375,9 @@ class Mt5FloatingPanelService : Service() {
         }
     }
 
-    private fun bubble() = MiniBubble().apply {
-        contentDescription = "MT5 Floating Panel — kembali ke panel"
-        setOnClickListener { mode = restoreMode; render() }
+    private fun bubble() = Mt5TargetIcon(this, true).apply {
+        contentDescription = "Panel minim — buka mode compact"
+        setOnClickListener { mode = COMPACT; render() }
         drag()
     }
 
@@ -436,26 +436,25 @@ class Mt5FloatingPanelService : Service() {
     }
 
     private fun compact() = row().apply {
-        background = bg(DARK, 22, CYAN, 2)
-        setPadding(dp(5), dp(3), dp(4), dp(3))
-        gravity = Gravity.CENTER_VERTICAL
-        addView(CompactLogo(), LinearLayout.LayoutParams(dp(30), dp(30)))
+        background = bg(DARK, 18, CYAN, 2)
+        setPadding(dp(6), dp(4), dp(6), dp(4))
+        addView(Mt5TargetIcon(this@Mt5FloatingPanelService, false).apply {
+            contentDescription = "Perkecil jadi ikon"
+            setOnClickListener { mode = MIN; render() }
+        }, LinearLayout.LayoutParams(dp(46), dp(46)))
         addView(col().apply {
-            gravity = Gravity.CENTER_VERTICAL
-            addView(label((pair ?: "MT5") + " " + (timeframe ?: "") + if (auto) " • AUTO" else "", 12, WHITE, true))
-            addView(row().apply {
-                gravity = Gravity.CENTER_VERTICAL
-                addView(label(signal?.action ?: "—", 17, actionColor(), true))
-                addView(CompactStrength(), LinearLayout.LayoutParams(dp(58), dp(23)))
-            })
-        }, LinearLayout.LayoutParams(0, -1, 1f).apply { leftMargin = dp(4) })
-        addView(compactButton("▶") { scan() })
-        addView(spaceW(2))
-        addView(compactButton("■") { stopAuto(); status = "Auto order dimatikan"; render() })
-        addView(spaceW(2))
-        addView(compactButton("⛶") { restoreMode = COMPACT; mode = FULL; render() })
-        addView(spaceW(2))
-        addView(compactButton("×") { restoreMode = COMPACT; mode = MIN; render() })
+            addView(label("${pair ?: "—"}   ${timeframe ?: ""}", 12, WHITE, true).apply { maxLines = 1 })
+            addView(label(signal?.action ?: "—", 20, actionColor(), true))
+        }, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(8) })
+        addView(col().apply {
+            val percent = signal?.takeIf { it.action == "BUY" || it.action == "SELL" }?.let { "${it.aligned * 10}%" }
+            addView(label(percent ?: "—", 11, WHITE, true).apply { gravity = Gravity.END })
+            addView(CompactStrength(), LinearLayout.LayoutParams(dp(58), dp(23)))
+        })
+        addView(spaceW(6))
+        addView(compactButton("⛶") { mode = FULL; render() })
+        addView(spaceW(4))
+        addView(compactButton("×") { mode = MIN; render() })
         drag()
     }
 
@@ -518,7 +517,7 @@ class Mt5FloatingPanelService : Service() {
             when (id) {
                 "info" -> Toast.makeText(this, status, Toast.LENGTH_LONG).show()
                 "gear" -> { tab = "Setting"; render() }
-                "minus" -> { restoreMode = FULL; mode = MIN; render() }
+                "minus" -> { mode = COMPACT; render() }
                 "scan" -> { scan(); if (!scanning) Toast.makeText(this, status, Toast.LENGTH_LONG).show() }
                 "reset" -> { settings().edit().putInt("mt5_total_scan", 0).putInt("mt5_total_win", 0).putInt("mt5_total_loss", 0).apply(); render() }
                 "win" -> recordScanResult(true)
@@ -546,7 +545,7 @@ class Mt5FloatingPanelService : Service() {
             }, LinearLayout.LayoutParams(0, dp(48), 1f))
             addView(headerIconButton("info") { Toast.makeText(this@Mt5FloatingPanelService, "Scanner MT5 • Analisis chart dan 10 faktor", Toast.LENGTH_LONG).show() })
             addView(headerIconButton("settings") { tab = "Setting"; render() })
-            addView(headerIconButton("minus") { restoreMode = FULL; mode = MIN; render() })
+            addView(headerIconButton("minus") { mode = COMPACT; render() })
         })
         root.addView(space(8))
         root.addView(row().apply {
