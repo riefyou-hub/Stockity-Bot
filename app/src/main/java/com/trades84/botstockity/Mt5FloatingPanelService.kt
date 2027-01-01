@@ -537,8 +537,8 @@ class Mt5FloatingPanelService : Service() {
                 root.addView(space(8))
                 root.addView(resultRecordCard())
                 root.addView(space(6))
-                root.addView(label("●  \${status}", 12, GREEN).apply { setPadding(dp(8), dp(8), dp(4), dp(4)) })
-                root.addView(label("▤  Platform: MT5     ● Terhubung     ◷ Scan terakhir: \${java.text.SimpleDateFormat(\"HH:mm\", java.util.Locale.US).format(java.util.Date())}", 11, WHITE).apply {
+                root.addView(label("●  ${status}", 12, GREEN).apply { setPadding(dp(8), dp(8), dp(4), dp(4)) })
+                root.addView(label("▤  Platform: MT5     ● Terhubung     ◷ Scan terakhir: ${java.text.SimpleDateFormat(\"HH:mm\", java.util.Locale.US).format(java.util.Date())}", 11, WHITE).apply {
                     background = bg(PANEL, 12, CYAN, 1); setPadding(dp(10), dp(10), dp(10), dp(10))
                 })
             }
@@ -553,10 +553,10 @@ class Mt5FloatingPanelService : Service() {
                 root.addView(navRow())
                 root.addView(space(8))
                 val detail = signal?.let { s ->
-                    "\${s.action}: \${s.note}\\nSkor \${"%.3f".format(java.util.Locale.US, s.score)} • searah BUY \${s.buyAligned}, SELL \${s.sellAligned}\\n" +
-                        s.factors.joinToString("\\n") { "\${it.name}: \${"%+.3f".format(java.util.Locale.US, it.strength)}" }
+                    "${s.action}: ${s.note}\nSkor ${"%.3f".format(java.util.Locale.US, s.score)} • searah BUY ${s.buyAligned}, SELL ${s.sellAligned}\n" +
+                        s.factors.joinToString("\n") { "${it.name}: ${"%+.3f".format(java.util.Locale.US, it.strength)}" }
                 } ?: "Belum ada hasil."
-                root.addView(infoCard("LOG SCAN MT5", "\${status}\\n\${detail}"))
+                root.addView(infoCard("LOG SCAN MT5", "${status}\n${detail}"))
                 preview?.let { image ->
                     root.addView(android.widget.ImageView(this).apply {
                         setImageBitmap(image)
