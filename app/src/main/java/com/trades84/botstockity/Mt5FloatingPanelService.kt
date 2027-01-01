@@ -498,6 +498,7 @@ class Mt5FloatingPanelService : Service() {
     private fun full(): View {
         val root = col().apply {
             background = bg(DARK, 22, CYAN, 2)
+            elevation = dp(10).toFloat()
             clipToOutline = true
             setPadding(dp(10), dp(10), dp(10), dp(10))
         }
@@ -515,9 +516,16 @@ class Mt5FloatingPanelService : Service() {
         root.addView(space(8))
         root.addView(row().apply {
             gravity = Gravity.CENTER_VERTICAL
-            addView(label("Pilih Platform", 12, WHITE, true))
-            addView(spaceW(8))
-            addView(platformChip("▥  MT5", true), LinearLayout.LayoutParams(0, dp(38), 1f))
+            addView(label("▱", 20, CYAN, true))
+            addView(col().apply {
+                addView(label("Pilih", 11, WHITE, true))
+                addView(label("Platform", 11, WHITE, true))
+            }, LinearLayout.LayoutParams(dp(48), -2))
+            addView(platformChip("♟ MT5", true), LinearLayout.LayoutParams(0, dp(42), 1.05f))
+            addView(spaceW(5))
+            addView(platformChip("S Stockity", false), LinearLayout.LayoutParams(0, dp(42), 1.05f))
+            addView(spaceW(5))
+            addView(platformChip("△ Olymptrade", false), LinearLayout.LayoutParams(0, dp(42), 1.25f))
         })
         root.addView(space(8))
         when (tab) {
@@ -527,7 +535,10 @@ class Mt5FloatingPanelService : Service() {
                 root.addView(factorCard())
                 root.addView(space(10))
                 root.addView(toolActionButton("◎   ▶  SCAN", "scan") { scan() }.apply {
-                    background = bg(Color.rgb(20, 35, 100), 24, Color.rgb(0, 220, 255), 2)
+                    background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Color.rgb(0, 190, 220), Color.rgb(22, 50, 160), Color.rgb(125, 0, 220))).apply {
+                        cornerRadius = dp(24).toFloat(); setStroke(dp(2), CYAN)
+                    }
+                    elevation = dp(12).toFloat()
                     minimumHeight = dp(62)
                 }, LinearLayout.LayoutParams(-1, dp(62)))
                 root.addView(space(8))
@@ -537,9 +548,26 @@ class Mt5FloatingPanelService : Service() {
                 root.addView(space(8))
                 root.addView(resultRecordCard())
                 root.addView(space(6))
-                root.addView(label("●  ${status}", 12, GREEN).apply { setPadding(dp(8), dp(8), dp(4), dp(4)) })
-                root.addView(label("▤  Platform: MT5     ● Terhubung     ◷ Scan terakhir: ${java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date())}", 11, WHITE).apply {
-                    background = bg(PANEL, 12, CYAN, 1); setPadding(dp(10), dp(10), dp(10), dp(10))
+                root.addView(label("●  ${status}", 12, GREEN, true).apply {
+                    setPadding(dp(8), dp(6), dp(4), dp(6))
+                    setShadowLayer(dp(5).toFloat(), 0f, 0f, Color.rgb(0, 255, 100))
+                })
+                root.addView(row().apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    background = bg(Color.rgb(4, 28, 43), 14, CYAN, 2)
+                    elevation = dp(8).toFloat()
+                    setPadding(dp(9), dp(10), dp(9), dp(10))
+                    addView(label("▤", 17, CYAN, true))
+                    addView(label(" Status Platform:", 10, WHITE, true))
+                    addView(label(" MT5 ", 11, WHITE, true).apply {
+                        background = bg(Color.rgb(0, 67, 83), 8, CYAN, 1)
+                        setPadding(dp(5), dp(3), dp(5), dp(3))
+                    })
+                    addView(spaceW(5))
+                    addView(label("● Terhubung", 10, GREEN, true))
+                    addView(View(this@Mt5FloatingPanelService), LinearLayout.LayoutParams(0, 1, 1f))
+                    addView(label("◷", 16, CYAN, true))
+                    addView(label(" ${java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date())}", 10, WHITE, true))
                 })
             }
             "Setting" -> {
@@ -569,9 +597,13 @@ class Mt5FloatingPanelService : Service() {
         return android.widget.ScrollView(this).apply { isFillViewport = true; addView(root) }
     }
 
-    private fun platformChip(text: String, selected: Boolean) = label(text, 15, if (selected) WHITE else Color.LTGRAY, true).apply {
+    private fun platformChip(text: String, selected: Boolean) = label(text, 12, if (selected) WHITE else Color.LTGRAY, true).apply {
         gravity = Gravity.CENTER
-        background = bg(if (selected) Color.rgb(0, 67, 83) else PANEL, 12, if (selected) CYAN else BORDER, if (selected) 2 else 1)
+        maxLines = 1
+        background = bg(if (selected) Color.rgb(0, 72, 91) else Color.rgb(8, 29, 48), 12,
+            if (selected) CYAN else Color.rgb(0, 151, 190), if (selected) 2 else 1)
+        elevation = if (selected) dp(9).toFloat() else dp(3).toFloat()
+        if (selected) setShadowLayer(dp(7).toFloat(), 0f, 0f, CYAN)
     }
 
     private fun navAction(glyph: String, title: String, selected: Boolean, click: () -> Unit) = col().apply {
@@ -591,7 +623,8 @@ class Mt5FloatingPanelService : Service() {
     }
 
     private fun statisticsCard() = col().apply {
-        background = bg(CARD, 14, BORDER, 2)
+        background = bg(CARD, 14, CYAN, 2)
+        elevation = dp(6).toFloat()
         setPadding(dp(7), dp(8), dp(7), dp(8))
         addView(row().apply {
             addView(label("▥  STATISTIK HASIL SINYAL", 15, WHITE, true), LinearLayout.LayoutParams(0, dp(30), 1f))
@@ -621,7 +654,8 @@ class Mt5FloatingPanelService : Service() {
     }
 
     private fun resultRecordCard() = col().apply {
-        background = bg(CARD, 14, BORDER, 2)
+        background = bg(CARD, 14, CYAN, 2)
+        elevation = dp(6).toFloat()
         setPadding(dp(8), dp(8), dp(8), dp(8))
         addView(label("✎  CATAT HASIL SINYAL", 15, WHITE, true))
         addView(space(6))
