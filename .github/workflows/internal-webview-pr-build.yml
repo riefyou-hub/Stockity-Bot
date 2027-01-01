@@ -212,3 +212,5 @@ jobs:
           path: Bot-Stockity-${{ env.APP_VERSION }}-test.apk
           if-no-files-found: error
           retention-days: 14
+
+# Re-run CI after scanner icon Kotlin compile fixes.
