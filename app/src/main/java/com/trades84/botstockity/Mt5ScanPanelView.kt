@@ -15,7 +15,7 @@ class Mt5ScanPanelView(context: Context, private val s: State, private val onTap
         val total: Int, val wins: Int, val losses: Int, val connected: Boolean, val lastScan: String,
         val tab: String, val auto: Boolean, val lot: String, val sl: Int, val tpips: Int, val diff: Int,
         val minAligned: Int, val status: String, val note: String, val strengths: List<String>,
-        val orders: List<String>, val preview: Bitmap?
+        val orders: List<String>, val preview: Bitmap?, val platform: String, val learn: String
     )
 
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -130,11 +130,14 @@ class Mt5ScanPanelView(context: Context, private val s: State, private val onTap
     private fun platforms(c: Canvas) {
         icon(c, "layers", 46f, 241f, 46f, cyan)
         text(c, "Pilih", 82f, 233f, 23f); text(c, "Platform :", 82f, 261f, 23f, max = 106f)
-        box(c, 198f, 202f, 380f, 280f, 18f, Color.rgb(0, 70, 100), cyan, 18f)
+        fun chip(id: String, l: Float, r: Float) {
+            val on = s.platform == id
+            box(c, l, 202f, r, 280f, 18f, if (on) Color.rgb(0, 70, 100) else navy, if (on) cyan else line, if (on) 18f else 8f)
+            hit("platform:$id", l, 202f, r, 280f)
+        }
+        chip("mt5", 198f, 380f); chip("stockity", 397f, 581f); chip("olymp", 598f, 810f)
         icon(c, "candle", 248f, 241f, 44f, green); text(c, "MT5", 290f, 252f, 31f)
-        box(c, 397f, 203f, 581f, 279f, 18f, navy, line)
         icon(c, "stockity", 437f, 241f, 40f, cyan); text(c, "Stockity", 466f, 251f, 28f, max = 104f)
-        box(c, 598f, 203f, 810f, 279f, 18f, navy, line)
         icon(c, "olymp", 637f, 241f, 46f, green); text(c, "Olymptrade", 668f, 250f, 25f, max = 132f)
     }
 
@@ -284,7 +287,7 @@ class Mt5ScanPanelView(context: Context, private val s: State, private val onTap
     }
 
     private fun log(c: Canvas) {
-        card(c, "LOG SCAN MT5", "clipboard", 435f, 1075f)
+        card(c, "LOG SCAN ${s.platform.uppercase()}", "clipboard", 435f, 1075f)
         wrap(c, s.status, 525f, 2, cyan)
         val color = when (s.action) { "BUY" -> green; "SELL" -> red; else -> white }
         text(c, s.action ?: "Belum ada hasil", 48f, 607f, 38f, color)
@@ -314,7 +317,7 @@ class Mt5ScanPanelView(context: Context, private val s: State, private val onTap
 
     private fun stats(c: Canvas) {
         box(c, 19f, 1291f, 813f, 1528f, 22f, navy, line)
-        icon(c, "bars", 66f, 1325f, 38f, cyan); text(c, "STATISTIK HASIL SINYAL", 105f, 1336f, 30f)
+        icon(c, "bars", 66f, 1325f, 38f, cyan); text(c, "STATISTIK ${s.platform.uppercase()} • ${s.learn}", 105f, 1336f, 30f, max = 535f)
         val purple = Color.rgb(165, 70, 255)
         box(c, 656f, 1303f, 803f, 1350f, 23f, Color.rgb(35, 15, 70), purple)
         icon(c, "reset", 693f, 1326f, 34f, white); text(c, "Reset", 722f, 1335f, 25f)
@@ -351,7 +354,7 @@ class Mt5ScanPanelView(context: Context, private val s: State, private val onTap
         box(c, 19f, 1743f, 813f, 1816f, 26f, navy, line)
         icon(c, "server", 60f, 1780f, 38f, cyan); text(c, "Status Platform :", 88f, 1788f, 22f, max = 146f)
         box(c, 236f, 1756f, 317f, 1804f, 22f, navy, cyan)
-        text(c, "MT5", 276f, 1789f, 26f, center = true)
+        text(c, if (s.platform == "mt5") "MT5" else "STK", 276f, 1789f, 26f, center = true)
         val color = if (s.connected) green else red
         p.style = Paint.Style.FILL; p.color = color; c.drawCircle(347f, 1780f, 11f, p)
         text(c, if (s.connected) "Terhubung" else "Terputus", 369f, 1788f, 23f, color, max = 122f)

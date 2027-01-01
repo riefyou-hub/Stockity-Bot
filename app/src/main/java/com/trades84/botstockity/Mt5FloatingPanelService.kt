@@ -33,6 +33,7 @@ class Mt5FloatingPanelService : Service() {
     private var scanning = false
     private var scanId = 0
     private var lastScan = "--:--"
+    private var platform = "mt5"
     private var pair: String? = null
     private var timeframe: String? = null
     private var auto = false
@@ -110,10 +111,9 @@ class Mt5FloatingPanelService : Service() {
     private fun changeDifference(step: Int) {
         val value = (difference() + step).coerceIn(1, 50)
         settings().edit().putInt("difference_points", value).apply()
-        signal = signal?.let {
-            val (action, reason) = Mt5Analysis.decide(it.factors, it.filterPassed, value)
-            it.copy(action = action, note = reason)
-        }
+        signal = signal?.let { PlatformLearning.apply(it, PlatformLearning.weights(settings(), platform), value) }
+        // Sinyal yang sudah dicatat WIN/LOSS tidak boleh menunggu hasil lagi.
+        if (settings().contains("${platform}_pending")) PlatformLearning.savePending(settings(), platform, signal)
         render()
     }
 
@@ -155,12 +155,74 @@ class Mt5FloatingPanelService : Service() {
         }
         scanning = true
         val id = ++scanId
+        if (platform == "stockity") { scanStockity(reader, id); return }
         // Android 14+ memotret jendela MT5 saja: panel tidak perlu dilepas, jadi tidak berkedip.
         if (android.os.Build.VERSION.SDK_INT >= 34) {
             status = "Scan berjalan..."
             if (mode != MIN) render()
             capture(reader, id, hidden = false)
         } else hideAndCapture(reader, id)
+    }
+
+    private fun scanStockity(reader: StockityAccessibilityService, id: Int) {
+        status = "Scan Stockity berjalan..."
+        // Android 11-13 memotret seluruh layar, jadi panel dilepas sesaat.
+        val hide = android.os.Build.VERSION.SDK_INT < 34
+        if (hide) { panel?.let { runCatching { wm.removeView(it) } }; panel = null }
+        else if (mode != MIN) render()
+        handler.postDelayed({
+            if (id == scanId) reader.captureDisplay({ }) { bitmap, error, _ ->
+                if (bitmap == null) finishScan(id, null, error ?: "Tangkapan kosong", null)
+                else Thread {
+                    val outcome = runCatching { analyzeStockity(bitmap) }.getOrNull()
+                    val market = runCatching { readStockityMarket(bitmap) }.getOrNull()
+                    handler.post {
+                        if (id == scanId) {
+                            pair = market
+                            timeframe = "M1"
+                            finishScan(id, outcome?.first, outcome?.second ?: "Gagal menganalisis gambar", outcome?.third)
+                        }
+                    }
+                }.start()
+            }
+        }, if (hide) 450L else 0L)
+    }
+
+    /** Memakai detektor candle Stockity yang sudah ada; chart Stockity harus pada timeframe 1m. */
+    private fun analyzeStockity(bitmap: android.graphics.Bitmap): Triple<Mt5Analysis.Signal?, String, android.graphics.Bitmap?> {
+        val age = java.util.Calendar.getInstance().get(java.util.Calendar.SECOND)
+        val found = CandleDetector.detect(bitmap, "", null, null, "proporsi", 60, age, true)
+        found.error?.let { return Triple(null, it, null) }
+        val result = Mt5Analysis.evaluate(found.candles, difference())
+        val text = if (result == null) "Candle kurang: ${found.candles.size} terbaca, butuh ${Mt5Analysis.MINIMUM_CANDLES + 1}. Perkecil chart."
+            else "Scan Stockity • ${result.candleCount} candle tutup"
+        return Triple(result, text, found.annotated)
+    }
+
+    private fun readStockityMarket(bitmap: android.graphics.Bitmap): String? {
+        val crop = android.graphics.Bitmap.createBitmap(bitmap, 0, bitmap.height * 11 / 100, bitmap.width * 7 / 10, bitmap.height * 7 / 100)
+        val task = recognizer.process(com.google.mlkit.vision.common.InputImage.fromBitmap(crop, 0))
+        val text = com.google.android.gms.tasks.Tasks.await(task, 3, java.util.concurrent.TimeUnit.SECONDS).text
+        return text.lines().firstOrNull { it.contains("%") }?.replace(Regex("\\d+\\s*%.*"), "")?.trim(' ', '+')?.takeIf { it.length >= 3 }
+    }
+
+    private fun selectPlatform(name: String) {
+        if (name == "olymp") {
+            Toast.makeText(this, "Scan Olymptrade belum tersedia", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (name == platform) return
+        stopAuto()
+        scanId++
+        scanning = false
+        platform = name
+        signal = null
+        preview = null
+        pair = null
+        timeframe = null
+        lastScan = "--:--"
+        status = if (name == "stockity") "Buka chart Stockity 1m, lalu tekan Scan" else "Buka chart MT5, lalu tekan Scan"
+        render()
     }
 
     /** Cara lama (berkedip): hanya untuk Android < 14, atau cadangan bila jendela MT5 tidak ditemukan. */
@@ -235,13 +297,16 @@ class Mt5FloatingPanelService : Service() {
         if (id != scanId) return
         scanning = false
         lastScan = java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date())
-        signal = result
-        settings().edit().putInt("mt5_total_scan", settings().getInt("mt5_total_scan", 0) + 1).apply()
+        val learned = result?.let { PlatformLearning.apply(it, PlatformLearning.weights(settings(), platform), difference()) }
+        signal = learned
+        PlatformLearning.savePending(settings(), platform, learned)
+        val totalKey = "${platform}_total_scan"
+        settings().edit().putInt(totalKey, settings().getInt(totalKey, 0) + 1).apply()
         status = message
         preview = image
         if (auto) {
-            if (result?.action == "BUY" || result?.action == "SELL") alertSignal()
-            maybeAutoOrder(result)
+            if (learned?.action == "BUY" || learned?.action == "SELL") alertSignal()
+            maybeAutoOrder(learned)
             scheduleAuto()
         }
         render()
@@ -511,35 +576,38 @@ class Mt5FloatingPanelService : Service() {
             current?.action, if (directional) current!!.aligned * 10 else null, current?.bars ?: 0,
             pair ?: "—", timeframe ?: "—", current?.trend ?: "—",
             if (directional) "${current!!.aligned}/10" else "—", marks, scanning,
-            settings().getInt("mt5_total_scan", 0), settings().getInt("mt5_total_win", 0),
-            settings().getInt("mt5_total_loss", 0), StockityAccessibilityService.instance != null, lastScan,
+            settings().getInt("${platform}_total_scan", 0), settings().getInt("${platform}_total_win", 0),
+            settings().getInt("${platform}_total_loss", 0), StockityAccessibilityService.instance != null, lastScan,
             tab, auto, lotText(), stopPips(), targetPips(), difference(), Mt5Analysis.MINIMUM_ALIGNED, status,
             current?.note ?: "", names.map { name ->
                 current?.factors?.firstOrNull { it.name == name }?.let { "%+.3f".format(java.util.Locale.US, it.strength) } ?: "—"
-            }, orderEvents.toList(), preview)
+            }, orderEvents.toList(), preview, platform, "belajar ${PlatformLearning.progress(settings(), platform)}/${PlatformLearning.BATCH}")
         return Mt5ScanPanelView(this, state) { raw ->
             val id = raw.removePrefix("long:")
             val times = if (raw.startsWith("long:")) 10 else 1
             when (id) {
                 "exit" -> { stopAuto(); stopSelf() }
-                "auto" -> toggleAuto()
+                "auto", "dump", "fillBUY", "fillSELL", "buy", "sell" ->
+                    if (platform != "mt5") Toast.makeText(this, "Fitur order ini hanya untuk MT5", Toast.LENGTH_SHORT).show()
+                    else when (id) {
+                        "auto" -> toggleAuto()
+                        "dump" -> dumpScreen()
+                        "buy" -> openManual("BUY")
+                        "sell" -> openManual("SELL")
+                        else -> fillForm(id.removePrefix("fill"))
+                    }
                 "lot-", "lot+" -> adjustPlan("lot_x100", (lot() + (if (id.endsWith("+")) times else -times)).coerceIn(1, 10_000))
                 "sl-", "sl+" -> adjustPlan("sl_pips", (stopPips() + (if (id.endsWith("+")) 10 else -10) * times).coerceIn(10, 5_000))
                 "tp-", "tp+" -> adjustPlan("tp_pips", (targetPips() + (if (id.endsWith("+")) 10 else -10) * times).coerceIn(10, 10_000))
                 "diff-5", "diff-1", "diff+1", "diff+5" -> changeDifference(id.removePrefix("diff").toInt())
-                "buy" -> openManual("BUY")
-                "sell" -> openManual("SELL")
-                "dump" -> dumpScreen()
-                "fillBUY" -> fillForm("BUY")
-                "fillSELL" -> fillForm("SELL")
                 "info" -> Toast.makeText(this, status, Toast.LENGTH_LONG).show()
                 "gear" -> { tab = "Setting"; render() }
                 "minus" -> { mode = COMPACT; render() }
                 "scan" -> { scan(); if (!scanning) Toast.makeText(this, status, Toast.LENGTH_LONG).show() }
-                "reset" -> { settings().edit().putInt("mt5_total_scan", 0).putInt("mt5_total_win", 0).putInt("mt5_total_loss", 0).apply(); render() }
+                "reset" -> { settings().edit().putInt("${platform}_total_scan", 0).putInt("${platform}_total_win", 0).putInt("${platform}_total_loss", 0).apply(); render() }
                 "win" -> recordScanResult(true)
                 "loss" -> recordScanResult(false)
-                else -> if (id.startsWith("tab:")) { tab = id.removePrefix("tab:"); render() }
+                else -> if (id.startsWith("platform:")) selectPlatform(id.removePrefix("platform:")) else if (id.startsWith("tab:")) { tab = id.removePrefix("tab:"); render() }
             }
             Unit
         }
@@ -617,9 +685,13 @@ class Mt5FloatingPanelService : Service() {
 
     private fun recordScanResult(win: Boolean) {
         val prefs = settings()
-        val key = if (win) "mt5_total_win" else "mt5_total_loss"
+        if (!PlatformLearning.record(prefs, platform, win)) {
+            Toast.makeText(this, "Scan sampai muncul BUY/SELL dulu; satu sinyal dicatat sekali", Toast.LENGTH_LONG).show()
+            return
+        }
+        val key = "${platform}_total_${if (win) "win" else "loss"}"
         prefs.edit().putInt(key, prefs.getInt(key, 0) + 1).apply()
-        status = if (win) "Hasil sinyal dicatat: WIN" else "Hasil sinyal dicatat: LOSS"
+        status = "Hasil ${platform.uppercase()} dicatat: ${if (win) "WIN" else "LOSS"}"
         render()
     }
 

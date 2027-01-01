@@ -31,7 +31,7 @@ class Mt5TargetIcon(context: Context, private val badge: Boolean) : View(context
         if (badge) {
             p.style = Paint.Style.FILL; p.color = Color.WHITE; p.textAlign = Paint.Align.CENTER
             p.typeface = Typeface.DEFAULT_BOLD; p.textSize = d * .17f
-            c.drawText("MT5", x, height / 2f + d * .33f, p)
+            c.drawText("SCAN", x, height / 2f + d * .33f, p)
         }
     }
 }
