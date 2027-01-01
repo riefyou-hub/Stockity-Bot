@@ -509,9 +509,9 @@ class Mt5FloatingPanelService : Service() {
                 addView(label("Universal Signal Scanner", 18, WHITE, true))
                 addView(label("Scan & Analysis Multi-Platform", 12, CYAN, true))
             }, LinearLayout.LayoutParams(0, dp(48), 1f))
-            addView(headerButton("ⓘ") { Toast.makeText(this@Mt5FloatingPanelService, "Scanner MT5 • Analisis chart dan 10 faktor", Toast.LENGTH_LONG).show() })
-            addView(headerButton("⚙") { tab = "Setting"; render() })
-            addView(headerButton("—") { restoreMode = FULL; mode = MIN; render() })
+            addView(headerIconButton("info") { Toast.makeText(this@Mt5FloatingPanelService, "Scanner MT5 • Analisis chart dan 10 faktor", Toast.LENGTH_LONG).show() })
+            addView(headerIconButton("settings") { tab = "Setting"; render() })
+            addView(headerIconButton("minus") { restoreMode = FULL; mode = MIN; render() })
         })
         root.addView(space(8))
         root.addView(row().apply {
@@ -521,11 +521,11 @@ class Mt5FloatingPanelService : Service() {
                 addView(label("Pilih", 11, WHITE, true))
                 addView(label("Platform", 11, WHITE, true))
             }, LinearLayout.LayoutParams(dp(48), -2))
-            addView(platformChip("♟ MT5", true), LinearLayout.LayoutParams(0, dp(42), 1.05f))
+            addView(platformChip("MT5", "mt5", true), LinearLayout.LayoutParams(0, dp(42), 1.05f))
             addView(spaceW(5))
-            addView(platformChip("S Stockity", false), LinearLayout.LayoutParams(0, dp(42), 1.05f))
+            addView(platformChip("Stockity", "stockity", false), LinearLayout.LayoutParams(0, dp(42), 1.05f))
             addView(spaceW(5))
-            addView(platformChip("△ Olymptrade", false), LinearLayout.LayoutParams(0, dp(42), 1.25f))
+            addView(platformChip("Olymptrade", "olymp", false), LinearLayout.LayoutParams(0, dp(42), 1.25f))
         })
         root.addView(space(8))
         when (tab) {
@@ -557,7 +557,7 @@ class Mt5FloatingPanelService : Service() {
                     background = bg(Color.rgb(4, 28, 43), 14, CYAN, 2)
                     elevation = dp(8).toFloat()
                     setPadding(dp(9), dp(10), dp(9), dp(10))
-                    addView(label("▤", 17, CYAN, true))
+                    addView(ScannerIcon("server", CYAN), LinearLayout.LayoutParams(dp(18), dp(18)))
                     addView(label(" Status Platform:", 10, WHITE, true))
                     addView(label(" MT5 ", 11, WHITE, true).apply {
                         background = bg(Color.rgb(0, 67, 83), 8, CYAN, 1)
@@ -566,7 +566,7 @@ class Mt5FloatingPanelService : Service() {
                     addView(spaceW(5))
                     addView(label("● Terhubung", 10, GREEN, true))
                     addView(View(this@Mt5FloatingPanelService), LinearLayout.LayoutParams(0, 1, 1f))
-                    addView(label("◷", 16, CYAN, true))
+                    addView(ScannerIcon("clock", CYAN), LinearLayout.LayoutParams(dp(18), dp(18)))
                     addView(label(" ${java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date())}", 10, WHITE, true))
                 })
             }
@@ -597,29 +597,29 @@ class Mt5FloatingPanelService : Service() {
         return android.widget.ScrollView(this).apply { isFillViewport = true; addView(root) }
     }
 
-    private fun platformChip(text: String, selected: Boolean) = label(text, 12, if (selected) WHITE else Color.LTGRAY, true).apply {
+    private fun platformChip(text: String, icon: String, selected: Boolean) = row().apply {
         gravity = Gravity.CENTER
-        maxLines = 1
-        background = bg(if (selected) Color.rgb(0, 72, 91) else Color.rgb(8, 29, 48), 12,
-            if (selected) CYAN else Color.rgb(0, 151, 190), if (selected) 2 else 1)
-        elevation = if (selected) dp(9).toFloat() else dp(3).toFloat()
-        if (selected) setShadowLayer(dp(7).toFloat(), 0f, 0f, CYAN)
+        addView(ScannerIcon(icon, if (selected) CYAN else Color.rgb(0, 190, 255)), LinearLayout.LayoutParams(dp(22), dp(24)))
+        addView(label(text, 11, if (selected) WHITE else Color.LTGRAY, true).apply { setPadding(dp(3), 0, 0, 0) })
+        background = bg(if (selected) Color.rgb(0, 72, 91) else Color.rgb(8, 29, 48), 12, if (selected) CYAN else Color.rgb(0, 151, 190), if (selected) 2 else 1)
+        elevation = if (selected) dp(10).toFloat() else dp(3).toFloat()
+        if (selected) setShadowLayer(dp(8).toFloat(), 0f, 0f, CYAN)
     }
 
     private fun navAction(glyph: String, title: String, selected: Boolean, click: () -> Unit) = col().apply {
         gravity = Gravity.CENTER
         background = bg(if (selected) Color.rgb(0, 65, 80) else PANEL, 12, if (selected) CYAN else BORDER, if (selected) 2 else 1)
-        addView(label(glyph, 19, if (selected) CYAN else WHITE, true).apply { gravity = Gravity.CENTER })
+        addView(ScannerIcon(glyph, if (selected) CYAN else WHITE), LinearLayout.LayoutParams(dp(23), dp(23)))
         addView(label(title, 12, if (selected) CYAN else WHITE, true).apply { gravity = Gravity.CENTER })
         setOnClickListener { click() }
     }
 
     private fun navRow() = row().apply {
-        addView(navAction("◎", "Scan", tab == "Scan" || tab == "Analisis") { tab = "Scan"; render() }, LinearLayout.LayoutParams(0, dp(46), 1f))
+        addView(navAction("scan", "Scan", tab == "Scan" || tab == "Analisis") { tab = "Scan"; render() }, LinearLayout.LayoutParams(0, dp(46), 1f))
         addView(spaceW(6))
-        addView(navAction("▤", "Log", tab == "Log") { tab = "Log"; render() }, LinearLayout.LayoutParams(0, dp(46), 1f))
+        addView(navAction("log", "Log", tab == "Log") { tab = "Log"; render() }, LinearLayout.LayoutParams(0, dp(46), 1f))
         addView(spaceW(6))
-        addView(navAction("⚙", "Setting", tab == "Setting") { tab = "Setting"; render() }, LinearLayout.LayoutParams(0, dp(46), 1f))
+        addView(navAction("settings", "Setting", tab == "Setting") { tab = "Setting"; render() }, LinearLayout.LayoutParams(0, dp(46), 1f))
     }
 
     private fun statisticsCard() = col().apply {
@@ -657,12 +657,12 @@ class Mt5FloatingPanelService : Service() {
         background = bg(CARD, 14, CYAN, 2)
         elevation = dp(6).toFloat()
         setPadding(dp(8), dp(8), dp(8), dp(8))
-        addView(label("✎  CATAT HASIL SINYAL", 15, WHITE, true))
+        addView(row().apply { addView(ScannerIcon("edit", CYAN), LinearLayout.LayoutParams(dp(22), dp(22))); addView(label(" CATAT HASIL SINYAL", 15, WHITE, true)) })
         addView(space(6))
         addView(row().apply {
-            addView(actionButton("🏆  WIN", GREEN) { recordScanResult(true) }, LinearLayout.LayoutParams(0, dp(56), 1f))
+            addView(iconActionButton("trophy", "WIN", GREEN) { recordScanResult(true) }, LinearLayout.LayoutParams(0, dp(56), 1f))
             addView(spaceW(8))
-            addView(actionButton("✖  LOSS", RED) { recordScanResult(false) }, LinearLayout.LayoutParams(0, dp(56), 1f))
+            addView(iconActionButton("loss", "LOSS", RED) { recordScanResult(false) }, LinearLayout.LayoutParams(0, dp(56), 1f))
         })
     }
 
@@ -674,6 +674,29 @@ class Mt5FloatingPanelService : Service() {
         render()
     }
 
+    private inner class ScannerIcon(private val kind: String, private val tint: Int) : View(this@Mt5FloatingPanelService) {
+        private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeWidth = dp(2).toFloat(); strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas); val w=width.toFloat(); val h=height.toFloat(); val x=w/2f; val y=h/2f; val r=minOf(w,h)*.34f
+            p.color=tint; p.style=Paint.Style.STROKE; p.setShadowLayer(dp(3).toFloat(),0f,0f,tint)
+            when(kind) {
+                "info" -> { canvas.drawCircle(x,y,r,p); canvas.drawLine(x,y-r*.2f,x,y+r*.5f,p); p.style=Paint.Style.FILL; canvas.drawCircle(x,y-r*.55f,dp(1).toFloat(),p) }
+                "settings" -> { canvas.drawCircle(x,y,r*.6f,p); canvas.drawCircle(x,y,r*.22f,p); for(i in 0..7){val a=i*Math.PI/4; canvas.drawLine(x+kotlin.math.cos(a).toFloat()*r*.7f,y+kotlin.math.sin(a).toFloat()*r*.7f,x+kotlin.math.cos(a).toFloat()*r,y+kotlin.math.sin(a).toFloat()*r,p)} }
+                "minus" -> canvas.drawLine(x-r,y,x+r,y,p)
+                "mt5","platform" -> { for(i in -1..1){val xx=x+i*r*.8f; canvas.drawLine(xx,y-r,xx,y+r,p); canvas.drawRoundRect(xx-r*.22f,y-r*.3f,xx+r*.22f,y+r*.1f,dp(2).toFloat(),dp(2).toFloat(),p)} }
+                "stockity" -> { val q=Path().apply{moveTo(x+r*.7f,y-r*.7f);lineTo(x-r*.2f,y-r*.7f);quadTo(x-r*.8f,y-r*.6f,x-r*.5f,y-r*.1f);lineTo(x+r*.4f,y+r*.1f);quadTo(x+r*.8f,y+r*.6f,x+r*.2f,y+r*.7f);lineTo(x-r*.7f,y+r*.7f)};canvas.drawPath(q,p) }
+                "olymp" -> { val q=Path().apply{moveTo(x,y-r);lineTo(x+r*.8f,y+r*.7f);lineTo(x+r*.25f,y+r*.7f);lineTo(x,y+r*.1f);lineTo(x-r*.25f,y+r*.7f);lineTo(x-r*.8f,y+r*.7f);close()};canvas.drawPath(q,p) }
+                "scan" -> { canvas.drawCircle(x,y,r,p);canvas.drawCircle(x,y,r*.45f,p);canvas.drawLine(x-r*1.2f,y,x+r*1.2f,y,p);canvas.drawLine(x,y-r*1.2f,x,y+r*1.2f,p) }
+                "log","edit" -> { canvas.drawRoundRect(x-r*.7f,y-r,x+r*.7f,y+r,dp(2).toFloat(),dp(2).toFloat(),p);for(i in -1..1)canvas.drawLine(x-r*.4f,y+i*r*.45f,x+r*.4f,y+i*r*.45f,p) }
+                "chart" -> { val q=Path().apply{moveTo(x-r,y+r*.7f);lineTo(x-r*.4f,y);lineTo(x,y+r*.25f);lineTo(x+r*.7f,y-r*.75f)};canvas.drawPath(q,p) }
+                "trophy" -> { canvas.drawRoundRect(x-r*.4f,y-r*.7f,x+r*.4f,y+r*.2f,dp(2).toFloat(),dp(2).toFloat(),p);canvas.drawArc(x-r,y-r*.6f,x-r*.2f,y+r*.1f,80f,200f,false,p);canvas.drawArc(x+r*.2f,y-r*.6f,x+r,y+r*.1f,260f,200f,false,p);canvas.drawLine(x,y+r*.2f,x,y+r*.7f,p);canvas.drawLine(x-r*.4f,y+r*.7f,x+r*.4f,y+r*.7f,p) }
+                "loss" -> { canvas.drawCircle(x,y,r,p);canvas.drawLine(x-r*.35f,y-r*.35f,x+r*.35f,y+r*.35f,p);canvas.drawLine(x+r*.35f,y-r*.35f,x-r*.35f,y+r*.35f,p) }
+                "server" -> { for(i in -1..1 step 2){canvas.drawRoundRect(x-r,y+i*r*.55f-r*.3f,x+r,y+i*r*.55f+r*.3f,dp(2).toFloat(),dp(2).toFloat(),p);canvas.drawCircle(x-r*.6f,y+i*r*.55f,dp(1).toFloat(),p)} }
+                "clock" -> { canvas.drawCircle(x,y,r,p);canvas.drawLine(x,y,x,y-r*.55f,p);canvas.drawLine(x,y,x+r*.45f,y,p) }
+                "edit" -> {}
+            }; p.clearShadowLayer()
+        }
+    }
     private inner class ScannerLogo : View(this@Mt5FloatingPanelService) {
         private val p = Paint(Paint.ANTI_ALIAS_FLAG)
         override fun onDraw(canvas: Canvas) {
@@ -917,10 +940,9 @@ class Mt5FloatingPanelService : Service() {
         addView(label(body, 15, WHITE).apply { setPadding(0, dp(14), 0, dp(10)) })
     }
 
-    private fun headerButton(text: String, click: () -> Unit) = label(text, 18, WHITE, true).apply {
-        gravity = Gravity.CENTER
-        layoutParams = LinearLayout.LayoutParams(dp(38), dp(40))
-        background = bg(BUTTON, 8, BORDER, 1)
+    private fun headerIconButton(kind: String, click: () -> Unit) = FrameLayout(this).apply {
+        layoutParams = LinearLayout.LayoutParams(dp(38), dp(40)); background = bg(BUTTON, 8, BORDER, 1)
+        addView(ScannerIcon(kind, WHITE), FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
         setOnClickListener { click() }
     }
 
@@ -980,12 +1002,12 @@ class Mt5FloatingPanelService : Service() {
         }
     }
 
-    private fun actionButton(text: String, color: Int, click: () -> Unit) =
-        label(text, 22, WHITE, true).apply {
-            gravity = Gravity.CENTER
-            background = bg(color, 12, color, 1)
-            setOnClickListener { click() }
-        }
+    private fun iconActionButton(icon: String, text: String, color: Int, click: () -> Unit) = row().apply {
+        gravity = Gravity.CENTER; background = bg(color, 12, color, 1); elevation = dp(9).toFloat()
+        addView(ScannerIcon(icon, WHITE), LinearLayout.LayoutParams(dp(28), dp(28)))
+        addView(label(text, 21, WHITE, true).apply { setPadding(dp(7), 0, 0, 0) })
+        setOnClickListener { click() }
+    }
 
     private fun btn(text: String, click: () -> Unit) = label(text, 15, WHITE, true).apply {
         gravity = Gravity.CENTER
