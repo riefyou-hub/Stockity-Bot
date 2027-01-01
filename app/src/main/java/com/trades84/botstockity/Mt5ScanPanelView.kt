@@ -1,0 +1,272 @@
+package com.trades84.botstockity
+
+import android.content.Context
+import android.graphics.*
+import android.os.Build
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowInsets
+
+/** Tab Scan satu layar (tanpa scroll), digambar pada koordinat desain 832 x 1766. */
+class Mt5ScanPanelView(context: Context, private val s: State, private val onTap: (String) -> Unit) : View(context) {
+    class State(
+        val action: String?, val percent: Int?, val bars: Int, val pair: String, val tf: String,
+        val trend: String, val factor: String, val marks: List<Int>, val scanning: Boolean,
+        val total: Int, val wins: Int, val losses: Int, val connected: Boolean, val lastScan: String
+    )
+
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val hits = ArrayList<Pair<RectF, String>>()
+    private var top0 = 0f
+    private var sx = 1f
+    private var sy = 1f
+    private val cyan = Color.rgb(0, 220, 255)
+    private val green = Color.rgb(60, 240, 40)
+    private val red = Color.rgb(255, 40, 90)
+    private val navy = Color.rgb(4, 20, 38)
+    private val line = Color.rgb(0, 140, 200)
+    private val white = Color.WHITE
+
+    override fun onDraw(c: Canvas) {
+        var bottom = 0f
+        top0 = 0f
+        if (Build.VERSION.SDK_INT >= 30) rootWindowInsets?.getInsets(WindowInsets.Type.systemBars())?.let {
+            top0 = it.top.toFloat(); bottom = it.bottom.toFloat()
+        }
+        sx = width / 832f
+        sy = (height - top0 - bottom) / 1766f
+        hits.clear()
+        c.drawColor(Color.rgb(2, 10, 22))
+        c.save(); c.translate(0f, top0); c.scale(sx, sy); c.translate(0f, -72f)
+        header(c); platforms(c); result(c); factors(c); scanButton(c); nav(c); stats(c); record(c); footer(c)
+        c.restore()
+    }
+
+    private fun box(c: Canvas, l: Float, t: Float, r: Float, b: Float, rad: Float, fill: Int, edge: Int, glow: Float = 8f) {
+        val q = RectF(l, t, r, b)
+        p.style = Paint.Style.FILL; p.color = fill; c.drawRoundRect(q, rad, rad, p)
+        p.style = Paint.Style.STROKE; p.strokeWidth = 2.5f; p.color = edge
+        p.setShadowLayer(glow, 0f, 0f, edge); c.drawRoundRect(q, rad, rad, p); p.clearShadowLayer()
+    }
+
+    private fun text(c: Canvas, v: String, x: Float, y: Float, size: Float, color: Int = white, center: Boolean = false, max: Float = 0f) {
+        p.style = Paint.Style.FILL; p.color = color; p.textSize = size
+        p.typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+        p.textAlign = if (center) Paint.Align.CENTER else Paint.Align.LEFT
+        p.textScaleX = 1f
+        val w = p.measureText(v)
+        if (max > 0f && w > max) p.textScaleX = max / w
+        c.drawText(v, x, y, p)
+        p.textScaleX = 1f
+    }
+
+    /** Ikon garis pada bidang 24 x 24, diletakkan di tengah (x, y). */
+    private fun icon(c: Canvas, kind: String, x: Float, y: Float, size: Float, color: Int) {
+        c.save(); c.translate(x - size / 2, y - size / 2); c.scale(size / 24f, size / 24f)
+        p.color = color; p.style = Paint.Style.STROKE; p.strokeWidth = 2.2f
+        p.strokeCap = Paint.Cap.ROUND; p.strokeJoin = Paint.Join.ROUND
+        p.setShadowLayer(3f, 0f, 0f, color)
+        fun ln(a: Float, b: Float, d: Float, e: Float) = c.drawLine(a, b, d, e, p)
+        fun poly(vararg v: Float) {
+            val q = Path(); q.moveTo(v[0], v[1])
+            for (i in 2 until v.size step 2) q.lineTo(v[i], v[i + 1])
+            c.drawPath(q, p)
+        }
+        fun circle(a: Float, b: Float, r: Float) = c.drawCircle(a, b, r, p)
+        fun rect(a: Float, b: Float, d: Float, e: Float) = c.drawRoundRect(RectF(a, b, d, e), 2f, 2f, p)
+        when (kind) {
+            "target" -> { circle(12f, 12f, 9f); circle(12f, 12f, 4f); ln(12f, 0f, 12f, 5f); ln(12f, 19f, 12f, 24f); ln(0f, 12f, 5f, 12f); ln(19f, 12f, 24f, 12f) }
+            "info" -> { circle(12f, 12f, 10f); ln(12f, 11f, 12f, 17f); ln(12f, 7f, 12f, 7.2f) }
+            "gear" -> { circle(12f, 12f, 7f); circle(12f, 12f, 3f); for (i in 0..7) { c.save(); c.rotate(i * 45f, 12f, 12f); ln(12f, 2f, 12f, 5f); c.restore() } }
+            "minus" -> ln(4f, 12f, 20f, 12f)
+            "layers" -> { poly(12f, 2f, 22f, 7f, 12f, 12f, 2f, 7f, 12f, 2f); poly(2f, 12f, 12f, 17f, 22f, 12f); poly(2f, 17f, 12f, 22f, 22f, 17f) }
+            "candle" -> { p.strokeWidth = 1.8f; for ((i, a) in floatArrayOf(4f, 12f, 20f).withIndex()) { ln(a, 2f, a, 22f); p.style = Paint.Style.FILL; rect(a - 3f, 6f + i % 2 * 2, a + 3f, 17f); p.style = Paint.Style.STROKE } }
+            "stockity" -> { p.strokeWidth = 4.5f; poly(20f, 4f, 9f, 4f, 6f, 10f, 17f, 14f, 15f, 20f, 3f, 20f) }
+            "olymp" -> { p.strokeWidth = 4.5f; poly(3f, 21f, 12f, 3f, 21f, 21f); poly(8f, 18f, 12f, 12f, 16f, 18f) }
+            "up" -> { poly(2f, 19f, 9f, 11f, 13f, 15f, 22f, 5f); poly(15f, 5f, 22f, 5f, 22f, 12f) }
+            "down" -> { poly(2f, 5f, 9f, 13f, 13f, 9f, 22f, 19f); poly(15f, 19f, 22f, 19f, 22f, 12f) }
+            "clock" -> { circle(12f, 12f, 10f); poly(12f, 6f, 12f, 12f, 17f, 12f) }
+            "bars" -> { p.strokeWidth = 4f; ln(4f, 21f, 4f, 15f); ln(12f, 21f, 12f, 9f); ln(20f, 21f, 20f, 3f) }
+            "server" -> { for (i in 0..2) { rect(2f, 2f + i * 7.5f, 22f, 7f + i * 7.5f); ln(6f, 4.5f + i * 7.5f, 7f, 4.5f + i * 7.5f) } }
+            "gauge" -> { c.drawArc(RectF(2f, 4f, 22f, 24f), 160f, 220f, false, p); ln(12f, 14f, 17f, 9f) }
+            "boll" -> { poly(2f, 18f, 8f, 8f, 14f, 12f, 22f, 3f); poly(2f, 22f, 8f, 14f, 14f, 18f, 22f, 9f) }
+            "macd" -> { p.strokeWidth = 3.5f; for (i in 0..4) ln(3f + i * 4.5f, 21f, 3f + i * 4.5f, floatArrayOf(13f, 5f, 8f, 12f, 16f)[i]) }
+            "cross2" -> { poly(2f, 6f, 7f, 7f, 17f, 17f, 22f, 18f); poly(2f, 18f, 7f, 17f, 17f, 7f, 22f, 6f) }
+            "play" -> { p.style = Paint.Style.FILL; poly(5f, 2f, 22f, 12f, 5f, 22f, 5f, 2f) }
+            "check" -> { p.strokeWidth = 4f; poly(3f, 13f, 9f, 19f, 21f, 5f) }
+            "x" -> { circle(12f, 12f, 10f); ln(8f, 8f, 16f, 16f); ln(16f, 8f, 8f, 16f) }
+            "clipboard" -> { rect(4f, 4f, 20f, 22f); rect(9f, 2f, 15f, 6f); ln(8f, 11f, 16f, 11f); ln(8f, 16f, 16f, 16f) }
+            "trophy" -> { p.style = Paint.Style.FILL_AND_STROKE; poly(7f, 3f, 17f, 3f, 16f, 11f, 12f, 14f, 8f, 11f, 7f, 3f); rect(7f, 19f, 17f, 21f); ln(12f, 14f, 12f, 19f); p.style = Paint.Style.STROKE; poly(7f, 5f, 3f, 5f, 4f, 10f, 8f, 11f); poly(17f, 5f, 21f, 5f, 20f, 10f, 16f, 11f) }
+            "percent" -> { circle(12f, 12f, 11f); ln(8f, 16f, 16f, 8f); circle(8.5f, 8.5f, 1.5f); circle(15.5f, 15.5f, 1.5f) }
+            "reset" -> { c.drawArc(RectF(4f, 4f, 20f, 20f), 20f, 140f, false, p); c.drawArc(RectF(4f, 4f, 20f, 20f), 200f, 140f, false, p); poly(20f, 4f, 19f, 9f, 14f, 8f); poly(4f, 20f, 5f, 15f, 10f, 16f) }
+            "edit" -> { poly(13f, 4f, 3f, 4f, 3f, 21f, 20f, 21f, 20f, 12f); poly(9f, 15f, 10f, 11f, 19f, 2f, 22f, 5f, 13f, 14f, 9f, 15f) }
+            "calendar" -> { rect(2f, 4f, 21f, 21f); ln(2f, 9f, 21f, 9f); ln(7f, 2f, 7f, 6f); ln(16f, 2f, 16f, 6f); circle(17f, 17f, 5f) }
+        }
+        p.clearShadowLayer(); c.restore()
+    }
+
+    private fun hit(id: String, l: Float, t: Float, r: Float, b: Float) { hits.add(RectF(l, t, r, b) to id) }
+
+    private fun header(c: Canvas) {
+        box(c, 6f, 75f, 826f, 1833f, 46f, navy, cyan, 16f)
+        icon(c, "target", 72f, 138f, 86f, cyan)
+        text(c, "Universal Signal Scanner", 140f, 129f, 39f, max = 420f)
+        text(c, "Scan & Analisis Multi-Platform", 140f, 167f, 25f, cyan, max = 400f)
+        listOf("info" to 580f, "gear" to 661f, "minus" to 743f).forEach { (k, x) ->
+            box(c, x, 102f, x + 64f, 165f, 16f, navy, cyan)
+            icon(c, k, x + 32f, 133f, 36f, white); hit(k, x, 95f, x + 72f, 175f)
+        }
+    }
+
+    private fun platforms(c: Canvas) {
+        icon(c, "layers", 46f, 241f, 46f, cyan)
+        text(c, "Pilih", 82f, 233f, 23f); text(c, "Platform :", 82f, 261f, 23f, max = 106f)
+        box(c, 198f, 202f, 380f, 280f, 18f, Color.rgb(0, 70, 100), cyan, 18f)
+        icon(c, "candle", 248f, 241f, 44f, green); text(c, "MT5", 290f, 252f, 31f)
+        box(c, 397f, 203f, 581f, 279f, 18f, navy, line)
+        icon(c, "stockity", 437f, 241f, 40f, cyan); text(c, "Stockity", 466f, 251f, 28f, max = 104f)
+        box(c, 598f, 203f, 810f, 279f, 18f, navy, line)
+        icon(c, "olymp", 637f, 241f, 46f, green); text(c, "Olymptrade", 668f, 250f, 25f, max = 132f)
+    }
+
+    private fun result(c: Canvas) {
+        box(c, 19f, 307f, 813f, 591f, 26f, navy, cyan)
+        icon(c, "target", 68f, 341f, 40f, cyan); text(c, "HASIL SCAN", 105f, 352f, 32f)
+        val color = when (s.action) { "BUY" -> green; "SELL" -> red; else -> Color.GRAY }
+        box(c, 48f, 384f, 315f, 465f, 40f, Color.argb(110, Color.red(color), Color.green(color), Color.blue(color)), color, 20f)
+        icon(c, if (s.action == "SELL") "down" else if (s.action == "BUY") "up" else "minus", 117f, 424f, 55f, white)
+        text(c, s.action ?: "—", 228f, 441f, 48f, center = true)
+        text(c, "Kekuatan Sinyal:", 58f, 503f, 24f, max = 198f)
+        text(c, s.percent?.let { "$it%" } ?: "—", 265f, 506f, 34f, color, max = 100f)
+        for (i in 0..5) {
+            p.style = Paint.Style.FILL; p.color = if (i < s.bars) color else Color.rgb(75, 92, 108)
+            val x = 62f + i * 32f
+            c.drawRoundRect(RectF(x, 550f - i * 5, x + 22f, 570f), 4f, 4f, p)
+        }
+        p.color = line; c.drawRect(392f, 332f, 395f, 566f, p)
+        box(c, 422f, 336f, 791f, 562f, 22f, navy, cyan)
+        val trendColor = when (s.action) { "BUY" -> green; "SELL" -> red; else -> white }
+        listOf(Triple("layers", "Pair", s.pair), Triple("clock", "TF", s.tf), Triple("up", "Trend", s.trend), Triple("bars", "Faktor", s.factor))
+            .forEachIndexed { i, (k, name, v) ->
+                val y = 371f + i * 51f
+                icon(c, k, 471f, y, 38f, cyan)
+                text(c, name, 508f, y + 10f, 27f); text(c, ":", 607f, y + 10f, 27f)
+                text(c, v, 630f, y + 10f, 28f, if (i == 2) trendColor else white, max = 150f)
+            }
+    }
+
+    private fun factors(c: Canvas) {
+        box(c, 19f, 611f, 813f, 1003f, 24f, navy, cyan)
+        icon(c, "layers", 68f, 646f, 44f, cyan); text(c, "10 FAKTOR ANALISIS", 106f, 657f, 32f)
+        box(c, 705f, 624f, 793f, 669f, 20f, Color.rgb(6, 35, 65), line)
+        poly(c, 744f, 643f, 759f, 657f, 774f, 643f)
+        val names = listOf("Trend", "Price Action", "Support / Resistance", "Momentum", "Candlestick",
+            "Bollinger + EMA", "RSI (14)", "MACD (12,26,9)", "Stochastic (14,3,3)", "ADX (14)")
+        val icons = listOf("bars", "candle", "server", "gauge", "candle", "boll", "gauge", "macd", "cross2", "bars")
+        names.forEachIndexed { i, name ->
+            val left = i < 5
+            val x = if (left) 31f else 426f
+            val r = if (left) 411f else 803f
+            val y = 686f + (i % 5) * 62f
+            box(c, x, y, r, y + 55f, 15f, navy, line, 5f)
+            icon(c, icons[i], x + 43f, y + 28f, 38f, cyan)
+            text(c, name, x + 82f, y + 37f, 25f, max = r - x - 135f)
+            val m = s.marks.getOrElse(i) { 0 }
+            icon(c, if (m > 0) "check" else if (m < 0) "x" else "minus", r - 29f, y + 28f, 32f,
+                if (m > 0) green else if (m < 0) red else white)
+        }
+    }
+
+    private fun poly(c: Canvas, x1: Float, y1: Float, x2: Float, y2: Float, x3: Float, y3: Float) {
+        p.style = Paint.Style.STROKE; p.strokeWidth = 5f; p.color = cyan
+        c.drawLine(x1, y1, x2, y2, p); c.drawLine(x2, y2, x3, y3, p)
+    }
+
+    private fun scanButton(c: Canvas) {
+        p.style = Paint.Style.FILL; p.color = line
+        for (col in 0..9) for (row in 0..4) {
+            c.drawCircle(27f + col * 8f, 1064f + row * 11f, 2f, p)
+            c.drawCircle(733f + col * 8f, 1064f + row * 11f, 2f, p)
+        }
+        val q = RectF(109f, 1033f, 722f, 1136f)
+        p.shader = LinearGradient(109f, 0f, 722f, 0f, intArrayOf(Color.rgb(0, 130, 210), Color.rgb(20, 55, 210), Color.rgb(110, 20, 210)), null, Shader.TileMode.CLAMP)
+        c.drawRoundRect(q, 52f, 52f, p); p.shader = null
+        box(c, q.left, q.top, q.right, q.bottom, 52f, Color.TRANSPARENT, cyan, 22f)
+        icon(c, "target", 242f, 1084f, 72f, cyan)
+        p.style = Paint.Style.FILL; p.color = cyan; c.drawRect(321f, 1053f, 324f, 1115f, p)
+        icon(c, "play", 393f, 1084f, 50f, white)
+        text(c, if (s.scanning) "SCAN…" else "SCAN", 437f, 1105f, 58f)
+        hit("scan", q.left, q.top, q.right, q.bottom)
+    }
+
+    private fun nav(c: Canvas) {
+        listOf(Triple("target", "Scan", 19f), Triple("clipboard", "Log", 290f), Triple("gear", "Setting", 559f))
+            .forEachIndexed { i, (k, name, x) ->
+                val r = x + if (i == 2) 254f else 251f
+                box(c, x, 1163f, r, 1270f, 18f, if (i == 0) Color.rgb(0, 60, 80) else navy, if (i == 0) cyan else line, if (i == 0) 16f else 6f)
+                icon(c, k, (x + r) / 2, 1202f, 46f, if (i == 0) cyan else white)
+                text(c, name, (x + r) / 2, 1253f, 29f, if (i == 0) cyan else white, true)
+                hit("tab:$name", x, 1163f, r, 1270f)
+            }
+    }
+
+    private fun stats(c: Canvas) {
+        box(c, 19f, 1291f, 813f, 1528f, 22f, navy, line)
+        icon(c, "bars", 66f, 1325f, 38f, cyan); text(c, "STATISTIK HASIL SINYAL", 105f, 1336f, 30f)
+        val purple = Color.rgb(165, 70, 255)
+        box(c, 656f, 1303f, 803f, 1350f, 23f, Color.rgb(35, 15, 70), purple)
+        icon(c, "reset", 693f, 1326f, 34f, white); text(c, "Reset", 722f, 1335f, 25f)
+        hit("reset", 656f, 1298f, 803f, 1358f)
+        val done = s.wins + s.losses
+        val rate = if (done == 0) "0.0%" else "%.1f%%".format(java.util.Locale.US, s.wins * 100.0 / done)
+        val cells = listOf(
+            listOf("clipboard", "Total Scan", s.total.toString()), listOf("trophy", "Total Win", s.wins.toString()),
+            listOf("x", "Total Loss", s.losses.toString()), listOf("percent", "Win Rate", rate))
+        val xs = floatArrayOf(25f, 229f, 428f, 625f)
+        val fills = intArrayOf(Color.rgb(5, 35, 90), Color.rgb(5, 80, 15), Color.rgb(90, 5, 30), Color.rgb(5, 35, 75))
+        val edges = intArrayOf(Color.rgb(0, 150, 255), green, red, cyan)
+        cells.forEachIndexed { i, (k, name, v) ->
+            val x = xs[i]
+            box(c, x, 1364f, x + 185f, 1523f, 20f, fills[i], edges[i], 12f)
+            icon(c, k, x + 93f, 1399f, 44f, if (i == 1) Color.YELLOW else if (i == 2) white else cyan)
+            text(c, name, x + 93f, 1450f, 23f, center = true)
+            text(c, v, x + 93f, 1500f, 44f, if (i == 3) cyan else white, true, 175f)
+        }
+    }
+
+    private fun record(c: Canvas) {
+        box(c, 19f, 1545f, 813f, 1735f, 22f, navy, line)
+        icon(c, "edit", 66f, 1573f, 42f, white); text(c, "CATAT HASIL SINYAL", 105f, 1584f, 30f)
+        box(c, 38f, 1612f, 408f, 1721f, 24f, Color.rgb(10, 145, 25), green, 18f)
+        icon(c, "trophy", 158f, 1666f, 62f, white); text(c, "WIN", 211f, 1683f, 50f)
+        hit("win", 38f, 1612f, 408f, 1721f)
+        box(c, 430f, 1612f, 799f, 1721f, 24f, Color.rgb(170, 5, 50), red, 18f)
+        icon(c, "x", 542f, 1666f, 60f, white); text(c, "LOSS", 595f, 1683f, 50f)
+        hit("loss", 430f, 1612f, 799f, 1721f)
+    }
+
+    private fun footer(c: Canvas) {
+        box(c, 19f, 1743f, 813f, 1816f, 26f, navy, line)
+        icon(c, "server", 60f, 1780f, 38f, cyan); text(c, "Status Platform :", 88f, 1788f, 22f, max = 146f)
+        box(c, 236f, 1756f, 317f, 1804f, 22f, navy, cyan)
+        text(c, "MT5", 276f, 1789f, 26f, center = true)
+        val color = if (s.connected) green else red
+        p.style = Paint.Style.FILL; p.color = color; c.drawCircle(347f, 1780f, 11f, p)
+        text(c, if (s.connected) "Terhubung" else "Terputus", 369f, 1788f, 23f, color, max = 122f)
+        p.color = line; c.drawRect(507f, 1758f, 510f, 1802f, p)
+        icon(c, "calendar", 555f, 1780f, 40f, cyan)
+        text(c, "Scan Terakhir :", 585f, 1788f, 22f, max = 140f)
+        text(c, s.lastScan, 732f, 1789f, 26f, max = 70f)
+    }
+
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        if (e.action == MotionEvent.ACTION_UP) {
+            val x = e.x / sx
+            val y = (e.y - top0) / sy + 72f
+            hits.firstOrNull { it.first.contains(x, y) }?.let { performClick(); onTap(it.second) }
+        }
+        return true
+    }
+
+    override fun performClick(): Boolean = super.performClick()
+}

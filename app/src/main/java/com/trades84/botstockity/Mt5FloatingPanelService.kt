@@ -32,6 +32,7 @@ class Mt5FloatingPanelService : Service() {
     private var preview: android.graphics.Bitmap? = null
     private var scanning = false
     private var scanId = 0
+    private var lastScan = "--:--"
     private var pair: String? = null
     private var timeframe: String? = null
     private var auto = false
@@ -233,6 +234,7 @@ class Mt5FloatingPanelService : Service() {
     private fun finishScan(id: Int, result: Mt5Analysis.Signal?, message: String, image: android.graphics.Bitmap?) {
         if (id != scanId) return
         scanning = false
+        lastScan = java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date())
         signal = result
         settings().edit().putInt("mt5_total_scan", settings().getInt("mt5_total_scan", 0) + 1).apply()
         status = message
@@ -496,7 +498,39 @@ class Mt5FloatingPanelService : Service() {
         }
     }
 
+    private fun scanPanel(): View {
+        val current = signal
+        val names = listOf("Trend", "Price Action", "Support / Resistance", "Momentum", "Candlestick",
+            "Bollinger + EMA", "RSI (14)", "MACD (12,26,9)", "Stochastic (14,3,3)", "ADX (14)")
+        // +1 = faktor searah sinyal, -1 = berlawanan, 0 = netral.
+        val marks = names.map { name ->
+            val d = current?.factors?.firstOrNull { it.name == name }?.direction ?: 0
+            if (current?.action == "SELL") -Integer.signum(d.compareTo(0)) else Integer.signum(d.compareTo(0))
+        }
+        val directional = current?.action == "BUY" || current?.action == "SELL"
+        val state = Mt5ScanPanelView.State(
+            current?.action, if (directional) current!!.aligned * 10 else null, current?.bars ?: 0,
+            pair ?: "—", timeframe ?: "—", current?.trend ?: "—",
+            if (directional) "${current!!.aligned}/10" else "—", marks, scanning,
+            settings().getInt("mt5_total_scan", 0), settings().getInt("mt5_total_win", 0),
+            settings().getInt("mt5_total_loss", 0), StockityAccessibilityService.instance != null, lastScan)
+        return Mt5ScanPanelView(this, state) { id ->
+            when (id) {
+                "info" -> Toast.makeText(this, status, Toast.LENGTH_LONG).show()
+                "gear" -> { tab = "Setting"; render() }
+                "minus" -> { restoreMode = FULL; mode = MIN; render() }
+                "scan" -> { scan(); if (!scanning) Toast.makeText(this, status, Toast.LENGTH_LONG).show() }
+                "reset" -> { settings().edit().putInt("mt5_total_scan", 0).putInt("mt5_total_win", 0).putInt("mt5_total_loss", 0).apply(); render() }
+                "win" -> recordScanResult(true)
+                "loss" -> recordScanResult(false)
+                else -> if (id.startsWith("tab:")) { tab = id.removePrefix("tab:"); render() }
+            }
+            Unit
+        }
+    }
+
     private fun full(): View {
+        if (tab == "Scan" || tab == "Analisis") return scanPanel()
         val root = col().apply {
             background = bg(DARK, 22, CYAN, 2)
             elevation = dp(10).toFloat()
