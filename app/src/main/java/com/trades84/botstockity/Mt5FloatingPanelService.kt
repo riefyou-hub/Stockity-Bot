@@ -24,7 +24,7 @@ class Mt5FloatingPanelService : Service() {
     private var panel: View? = null
     private var mode = FULL
     private var restoreMode = FULL
-    private var tab = "Analisis"
+    private var tab = "Scan"
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
     private var signal: Mt5Analysis.Signal? = null
     private var status = "Buka chart MT5, lalu tekan Scan"
@@ -233,6 +233,7 @@ class Mt5FloatingPanelService : Service() {
         if (id != scanId) return
         scanning = false
         signal = result
+        settings().edit().putInt("mt5_total_scan", settings().getInt("mt5_total_scan", 0) + 1).apply()
         status = message
         preview = image
         if (auto) {
@@ -496,76 +497,156 @@ class Mt5FloatingPanelService : Service() {
 
     private fun full(): View {
         val root = col().apply {
-            // Match the rounded outer frame in the MT5 reference instead of square screen edges.
-            background = bg(DARK, 20, CYAN, 2)
+            background = bg(DARK, 22, CYAN, 2)
             clipToOutline = true
-            setPadding(dp(12), dp(10), dp(12), dp(10))
+            setPadding(dp(10), dp(10), dp(10), dp(10))
         }
-        val header = row().apply {
-            addView(Mt5Logo(), LinearLayout.LayoutParams(dp(46), dp(46)))
+        root.addView(row().apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(ScannerLogo(), LinearLayout.LayoutParams(dp(48), dp(48)))
             addView(col().apply {
-                addView(label("MT5 FLOATING PANEL", 17, WHITE, true))
-                addView(label("MetaTrader 5 • Floating Assistant", 12, WHITE))
+                addView(label("Universal Signal Scanner", 18, WHITE, true))
+                addView(label("Scan & Analysis Multi-Platform", 12, CYAN, true))
             }, LinearLayout.LayoutParams(0, dp(48), 1f))
-            addView(headerButton("⛶") { restoreMode = FULL; mode = COMPACT; render() })
+            addView(headerButton("ⓘ") { Toast.makeText(this@Mt5FloatingPanelService, "Scanner MT5 • Analisis chart dan 10 faktor", Toast.LENGTH_LONG).show() })
+            addView(headerButton("⚙") { tab = "Setting"; render() })
             addView(headerButton("—") { restoreMode = FULL; mode = MIN; render() })
-            addView(headerButton("×") { stopSelf() })
-        }
-        root.addView(header)
+        })
         root.addView(space(8))
         root.addView(row().apply {
-            listOf("Analisis", "Order", "Setting", "Log").forEach { name ->
-                addView(tabButton(name, tab == name) { tab = name; render() },
-                    LinearLayout.LayoutParams(0, dp(44), 1f))
-            }
+            gravity = Gravity.CENTER_VERTICAL
+            addView(label("Pilih Platform", 12, WHITE, true))
+            addView(spaceW(8))
+            addView(platformChip("▥  MT5", true), LinearLayout.LayoutParams(0, dp(38), 1f))
         })
-        root.addView(space(10))
-
+        root.addView(space(8))
         when (tab) {
-            "Analisis" -> {
+            "Scan", "Analisis" -> {
                 root.addView(signalCard())
-                root.addView(space(10))
+                root.addView(space(8))
                 root.addView(factorCard())
                 root.addView(space(10))
+                root.addView(toolActionButton("◎   ▶  SCAN", "scan") { scan() }.apply {
+                    background = bg(Color.rgb(20, 35, 100), 24, Color.rgb(0, 220, 255), 2)
+                    minimumHeight = dp(62)
+                }, LinearLayout.LayoutParams(-1, dp(62)))
+                root.addView(space(8))
+                root.addView(navRow())
+                root.addView(space(8))
+                root.addView(statisticsCard())
+                root.addView(space(8))
+                root.addView(resultRecordCard())
+                root.addView(space(6))
+                root.addView(label("●  \${status}", 12, GREEN).apply { setPadding(dp(8), dp(8), dp(4), dp(4)) })
+            }
+            "Setting" -> {
+                root.addView(navRow())
+                root.addView(space(8))
                 root.addView(controlCard())
                 root.addView(space(8))
-                root.addView(row().apply {
-                    addView(toolActionButton("Scan", "scan") { scan() }, LinearLayout.LayoutParams(0, dp(52), 1f))
-                    addView(spaceW(7))
-                    addView(toolActionButton(if (auto) "Auto ON" else "Auto", "auto") { toggleAuto() }, LinearLayout.LayoutParams(0, dp(52), 1f))
-                    addView(spaceW(7))
-                    addView(toolActionButton("Stop", "stop") { stopScan() }, LinearLayout.LayoutParams(0, dp(52), 1f))
-                })
+                root.addView(settingCard())
             }
-            "Order" -> root.addView(infoCard("RENCANA ORDER",
-                "Sinyal: ${signal?.action ?: "belum scan"}\nPair: ${pair ?: "—"} ${timeframe ?: ""}\n" +
-                    "Lot: ${lotText()}\nSL: ${stopPips()} pips\nTP: ${targetPips()} pips\n\n" +
-                    "Mode Auto Order: SIMULASI (belum mengklik MT5). Isi order sendiri di aplikasi MT5.\n\n" +
-                    (if (orderEvents.isEmpty()) "Belum ada kejadian order." else orderEvents.joinToString("\n"))))
-            "Setting" -> root.addView(settingCard())
             else -> {
+                root.addView(navRow())
+                root.addView(space(8))
                 val detail = signal?.let { s ->
-                    "${s.action}: ${s.note}\nSkor ${"%.3f".format(java.util.Locale.US, s.score)} • searah BUY ${s.buyAligned}, SELL ${s.sellAligned}\n" + s.factors.joinToString("\n") {
-                        "${it.name}: ${"%+.3f".format(java.util.Locale.US, it.strength)}"
-                    }
+                    "\${s.action}: \${s.note}\\nSkor \${"%.3f".format(java.util.Locale.US, s.score)} • searah BUY \${s.buyAligned}, SELL \${s.sellAligned}\\n" +
+                        s.factors.joinToString("\\n") { "\${it.name}: \${"%+.3f".format(java.util.Locale.US, it.strength)}" }
                 } ?: "Belum ada hasil."
-                root.addView(infoCard("LOG MT5", "$status\n$detail"))
+                root.addView(infoCard("LOG SCAN MT5", "\${status}\\n\${detail}"))
                 preview?.let { image ->
                     root.addView(android.widget.ImageView(this).apply {
                         setImageBitmap(image)
                         scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-                    }, LinearLayout.LayoutParams(-1, 0, 1f))
+                    }, LinearLayout.LayoutParams(-1, dp(180)))
                 }
+                root.addView(statisticsCard())
             }
         }
-        val footer = label("●  $status", 12, GREEN).apply {
-            setPadding(dp(8), dp(12), dp(4), dp(6))
+        return android.widget.ScrollView(this).apply { isFillViewport = true; addView(root) }
+    }
+
+    private fun platformChip(text: String, selected: Boolean) = label(text, 15, if (selected) WHITE else Color.LTGRAY, true).apply {
+        gravity = Gravity.CENTER
+        background = bg(if (selected) Color.rgb(0, 67, 83) else PANEL, 12, if (selected) CYAN else BORDER, if (selected) 2 else 1)
+    }
+
+    private fun navAction(glyph: String, title: String, selected: Boolean, click: () -> Unit) = col().apply {
+        gravity = Gravity.CENTER
+        background = bg(if (selected) Color.rgb(0, 65, 80) else PANEL, 12, if (selected) CYAN else BORDER, if (selected) 2 else 1)
+        addView(label(glyph, 19, if (selected) CYAN else WHITE, true).apply { gravity = Gravity.CENTER })
+        addView(label(title, 12, if (selected) CYAN else WHITE, true).apply { gravity = Gravity.CENTER })
+        setOnClickListener { click() }
+    }
+
+    private fun navRow() = row().apply {
+        addView(navAction("◎", "Scan", tab == "Scan" || tab == "Analisis") { tab = "Scan"; render() }, LinearLayout.LayoutParams(0, dp(46), 1f))
+        addView(spaceW(6))
+        addView(navAction("▤", "Log", tab == "Log") { tab = "Log"; render() }, LinearLayout.LayoutParams(0, dp(46), 1f))
+        addView(spaceW(6))
+        addView(navAction("⚙", "Setting", tab == "Setting") { tab = "Setting"; render() }, LinearLayout.LayoutParams(0, dp(46), 1f))
+    }
+
+    private fun statisticsCard() = col().apply {
+        background = bg(CARD, 14, BORDER, 2)
+        setPadding(dp(7), dp(8), dp(7), dp(8))
+        addView(row().apply {
+            addView(label("▥  STATISTIK HASIL SINYAL", 15, WHITE, true), LinearLayout.LayoutParams(0, dp(30), 1f))
+            addView(btn("↻ Reset") {
+                settings().edit().putInt("mt5_total_scan", 0).putInt("mt5_total_win", 0).putInt("mt5_total_loss", 0).apply()
+                render()
+            })
+        })
+        val total = settings().getInt("mt5_total_scan", 0)
+        val wins = settings().getInt("mt5_total_win", 0)
+        val losses = settings().getInt("mt5_total_loss", 0)
+        val rate = if (wins + losses == 0) 0.0 else wins * 100.0 / (wins + losses)
+        addView(row().apply {
+            listOf(Triple("Total Scan", total.toString(), CYAN), Triple("Total Win", wins.toString(), GREEN),
+                Triple("Total Loss", losses.toString(), RED), Triple("Win Rate", "%.1f%%".format(java.util.Locale.US, rate), CYAN)
+            ).forEach { (name, value, color) ->
+                addView(col().apply {
+                    gravity = Gravity.CENTER
+                    background = bg(PANEL, 10, color, 1)
+                    setPadding(dp(2), dp(8), dp(2), dp(8))
+                    addView(label(name, 10, WHITE, true).apply { gravity = Gravity.CENTER })
+                    addView(label(value, 20, color, true).apply { gravity = Gravity.CENTER })
+                }, LinearLayout.LayoutParams(0, dp(66), 1f))
+                addView(spaceW(4))
+            }
+        })
+    }
+
+    private fun resultRecordCard() = col().apply {
+        background = bg(CARD, 14, BORDER, 2)
+        setPadding(dp(8), dp(8), dp(8), dp(8))
+        addView(label("✎  CATAT HASIL SINYAL", 15, WHITE, true))
+        addView(space(6))
+        addView(row().apply {
+            addView(actionButton("🏆  WIN", GREEN) { recordScanResult(true) }, LinearLayout.LayoutParams(0, dp(56), 1f))
+            addView(spaceW(8))
+            addView(actionButton("✖  LOSS", RED) { recordScanResult(false) }, LinearLayout.LayoutParams(0, dp(56), 1f))
+        })
+    }
+
+    private fun recordScanResult(win: Boolean) {
+        val prefs = settings()
+        val key = if (win) "mt5_total_win" else "mt5_total_loss"
+        prefs.edit().putInt(key, prefs.getInt(key, 0) + 1).apply()
+        status = if (win) "Hasil sinyal dicatat: WIN" else "Hasil sinyal dicatat: LOSS"
+        render()
+    }
+
+    private inner class ScannerLogo : View(this@Mt5FloatingPanelService) {
+        private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val cx = width / 2f; val cy = height / 2f; val r = minOf(width, height) * .42f
+            p.style = Paint.Style.STROKE; p.strokeWidth = dp(2).toFloat(); p.color = CYAN
+            canvas.drawCircle(cx, cy, r, p); canvas.drawCircle(cx, cy, r * .62f, p)
+            canvas.drawLine(cx-r, cy, cx+r, cy, p); canvas.drawLine(cx, cy-r, cx, cy+r, p)
+            p.style = Paint.Style.FILL; canvas.drawCircle(cx, cy, dp(3).toFloat(), p)
         }
-        root.addView(space(8))
-        root.addView(footer)
-        // Di layar pendek isi panel bisa digulir.
-        if (tab == "Analisis") return android.widget.ScrollView(this).apply { addView(root) }
-        return root
     }
 
     private fun signalCard() = row().apply {
