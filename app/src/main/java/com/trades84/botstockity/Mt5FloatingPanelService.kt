@@ -14,6 +14,7 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -603,7 +604,6 @@ class Mt5FloatingPanelService : Service() {
         addView(label(text, 11, if (selected) WHITE else Color.LTGRAY, true).apply { setPadding(dp(3), 0, 0, 0) })
         background = bg(if (selected) Color.rgb(0, 72, 91) else Color.rgb(8, 29, 48), 12, if (selected) CYAN else Color.rgb(0, 151, 190), if (selected) 2 else 1)
         elevation = if (selected) dp(10).toFloat() else dp(3).toFloat()
-        if (selected) setShadowLayer(dp(8).toFloat(), 0f, 0f, CYAN)
     }
 
     private fun navAction(glyph: String, title: String, selected: Boolean, click: () -> Unit) = col().apply {
@@ -1002,6 +1002,11 @@ class Mt5FloatingPanelService : Service() {
         }
     }
 
+    private fun actionButton(text: String, color: Int, click: () -> Unit) = label(text, 22, WHITE, true).apply {
+        gravity = Gravity.CENTER
+        background = bg(color, 12, color, 1)
+        setOnClickListener { click() }
+    }
     private fun iconActionButton(icon: String, text: String, color: Int, click: () -> Unit) = row().apply {
         gravity = Gravity.CENTER; background = bg(color, 12, color, 1); elevation = dp(9).toFloat()
         addView(ScannerIcon(icon, WHITE), LinearLayout.LayoutParams(dp(28), dp(28)))
