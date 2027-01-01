@@ -216,3 +216,5 @@ jobs:
 # Re-run CI after scanner icon Kotlin compile fixes.
 
 # Trigger validation for the updated neon factor icon UI.
+
+# Revalidate factor icon dp argument fix.
