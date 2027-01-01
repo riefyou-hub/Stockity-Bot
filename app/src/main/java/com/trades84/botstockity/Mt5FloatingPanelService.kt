@@ -512,9 +512,26 @@ class Mt5FloatingPanelService : Service() {
             pair ?: "—", timeframe ?: "—", current?.trend ?: "—",
             if (directional) "${current!!.aligned}/10" else "—", marks, scanning,
             settings().getInt("mt5_total_scan", 0), settings().getInt("mt5_total_win", 0),
-            settings().getInt("mt5_total_loss", 0), StockityAccessibilityService.instance != null, lastScan)
-        return Mt5ScanPanelView(this, state) { id ->
+            settings().getInt("mt5_total_loss", 0), StockityAccessibilityService.instance != null, lastScan,
+            tab, auto, lotText(), stopPips(), targetPips(), difference(), Mt5Analysis.MINIMUM_ALIGNED, status,
+            current?.note ?: "", names.map { name ->
+                current?.factors?.firstOrNull { it.name == name }?.let { "%+.3f".format(java.util.Locale.US, it.strength) } ?: "—"
+            }, orderEvents.toList(), preview)
+        return Mt5ScanPanelView(this, state) { raw ->
+            val id = raw.removePrefix("long:")
+            val times = if (raw.startsWith("long:")) 10 else 1
             when (id) {
+                "exit" -> { stopAuto(); stopSelf() }
+                "auto" -> toggleAuto()
+                "lot-", "lot+" -> adjustPlan("lot_x100", (lot() + (if (id.endsWith("+")) times else -times)).coerceIn(1, 10_000))
+                "sl-", "sl+" -> adjustPlan("sl_pips", (stopPips() + (if (id.endsWith("+")) 10 else -10) * times).coerceIn(10, 5_000))
+                "tp-", "tp+" -> adjustPlan("tp_pips", (targetPips() + (if (id.endsWith("+")) 10 else -10) * times).coerceIn(10, 10_000))
+                "diff-5", "diff-1", "diff+1", "diff+5" -> changeDifference(id.removePrefix("diff").toInt())
+                "buy" -> openManual("BUY")
+                "sell" -> openManual("SELL")
+                "dump" -> dumpScreen()
+                "fillBUY" -> fillForm("BUY")
+                "fillSELL" -> fillForm("SELL")
                 "info" -> Toast.makeText(this, status, Toast.LENGTH_LONG).show()
                 "gear" -> { tab = "Setting"; render() }
                 "minus" -> { mode = COMPACT; render() }
@@ -528,108 +545,7 @@ class Mt5FloatingPanelService : Service() {
         }
     }
 
-    private fun full(): View {
-        if (tab == "Scan" || tab == "Analisis") return scanPanel()
-        val root = col().apply {
-            background = bg(DARK, 22, CYAN, 2)
-            elevation = dp(10).toFloat()
-            clipToOutline = true
-            setPadding(dp(10), dp(10), dp(10), dp(10))
-        }
-        root.addView(row().apply {
-            gravity = Gravity.CENTER_VERTICAL
-            addView(ScannerLogo(), LinearLayout.LayoutParams(dp(48), dp(48)))
-            addView(col().apply {
-                addView(label("Universal Signal Scanner", 18, WHITE, true))
-                addView(label("Scan & Analysis Multi-Platform", 12, CYAN, true))
-            }, LinearLayout.LayoutParams(0, dp(48), 1f))
-            addView(headerIconButton("info") { Toast.makeText(this@Mt5FloatingPanelService, "Scanner MT5 • Analisis chart dan 10 faktor", Toast.LENGTH_LONG).show() })
-            addView(headerIconButton("settings") { tab = "Setting"; render() })
-            addView(headerIconButton("minus") { mode = COMPACT; render() })
-        })
-        root.addView(space(8))
-        root.addView(row().apply {
-            gravity = Gravity.CENTER_VERTICAL
-            addView(label("▱", 20, CYAN, true))
-            addView(col().apply {
-                addView(label("Pilih", 11, WHITE, true))
-                addView(label("Platform", 11, WHITE, true))
-            }, LinearLayout.LayoutParams(dp(48), -2))
-            addView(platformChip("MT5", "mt5", true), LinearLayout.LayoutParams(0, dp(42), 1.05f))
-            addView(spaceW(5))
-            addView(platformChip("Stockity", "stockity", false), LinearLayout.LayoutParams(0, dp(42), 1.05f))
-            addView(spaceW(5))
-            addView(platformChip("Olymptrade", "olymp", false), LinearLayout.LayoutParams(0, dp(42), 1.25f))
-        })
-        root.addView(space(8))
-        when (tab) {
-            "Scan", "Analisis" -> {
-                root.addView(signalCard())
-                root.addView(space(8))
-                root.addView(factorCard())
-                root.addView(space(10))
-                root.addView(toolActionButton("◎   ▶  SCAN", "scan") { scan() }.apply {
-                    background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Color.rgb(0, 190, 220), Color.rgb(22, 50, 160), Color.rgb(125, 0, 220))).apply {
-                        cornerRadius = dp(24).toFloat(); setStroke(dp(2), CYAN)
-                    }
-                    elevation = dp(12).toFloat()
-                    minimumHeight = dp(62)
-                }, LinearLayout.LayoutParams(-1, dp(62)))
-                root.addView(space(8))
-                root.addView(navRow())
-                root.addView(space(8))
-                root.addView(statisticsCard())
-                root.addView(space(8))
-                root.addView(resultRecordCard())
-                root.addView(space(6))
-                root.addView(label("●  ${status}", 12, GREEN, true).apply {
-                    setPadding(dp(8), dp(6), dp(4), dp(6))
-                    setShadowLayer(dp(5).toFloat(), 0f, 0f, Color.rgb(0, 255, 100))
-                })
-                root.addView(row().apply {
-                    gravity = Gravity.CENTER_VERTICAL
-                    background = bg(Color.rgb(4, 28, 43), 14, CYAN, 2)
-                    elevation = dp(8).toFloat()
-                    setPadding(dp(9), dp(10), dp(9), dp(10))
-                    addView(ScannerIcon("server", CYAN), LinearLayout.LayoutParams(dp(18), dp(18)))
-                    addView(label(" Status Platform:", 10, WHITE, true))
-                    addView(label(" MT5 ", 11, WHITE, true).apply {
-                        background = bg(Color.rgb(0, 67, 83), 8, CYAN, 1)
-                        setPadding(dp(5), dp(3), dp(5), dp(3))
-                    })
-                    addView(spaceW(5))
-                    addView(label("● Terhubung", 10, GREEN, true))
-                    addView(View(this@Mt5FloatingPanelService), LinearLayout.LayoutParams(0, 1, 1f))
-                    addView(ScannerIcon("clock", CYAN), LinearLayout.LayoutParams(dp(18), dp(18)))
-                    addView(label(" ${java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date())}", 10, WHITE, true))
-                })
-            }
-            "Setting" -> {
-                root.addView(navRow())
-                root.addView(space(8))
-                root.addView(controlCard())
-                root.addView(space(8))
-                root.addView(settingCard())
-            }
-            else -> {
-                root.addView(navRow())
-                root.addView(space(8))
-                val detail = signal?.let { s ->
-                    "${s.action}: ${s.note}\nSkor ${"%.3f".format(java.util.Locale.US, s.score)} • searah BUY ${s.buyAligned}, SELL ${s.sellAligned}\n" +
-                        s.factors.joinToString("\n") { "${it.name}: ${"%+.3f".format(java.util.Locale.US, it.strength)}" }
-                } ?: "Belum ada hasil."
-                root.addView(infoCard("LOG SCAN MT5", "${status}\n${detail}"))
-                preview?.let { image ->
-                    root.addView(android.widget.ImageView(this).apply {
-                        setImageBitmap(image)
-                        scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-                    }, LinearLayout.LayoutParams(-1, dp(180)))
-                }
-                root.addView(statisticsCard())
-            }
-        }
-        return android.widget.ScrollView(this).apply { isFillViewport = true; addView(root) }
-    }
+    private fun full(): View = scanPanel()
 
     private fun platformChip(text: String, icon: String, selected: Boolean) = row().apply {
         gravity = Gravity.CENTER

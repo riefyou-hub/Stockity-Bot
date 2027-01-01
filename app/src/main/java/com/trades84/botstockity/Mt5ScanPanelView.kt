@@ -12,7 +12,10 @@ class Mt5ScanPanelView(context: Context, private val s: State, private val onTap
     class State(
         val action: String?, val percent: Int?, val bars: Int, val pair: String, val tf: String,
         val trend: String, val factor: String, val marks: List<Int>, val scanning: Boolean,
-        val total: Int, val wins: Int, val losses: Int, val connected: Boolean, val lastScan: String
+        val total: Int, val wins: Int, val losses: Int, val connected: Boolean, val lastScan: String,
+        val tab: String, val auto: Boolean, val lot: String, val sl: Int, val tpips: Int, val diff: Int,
+        val minAligned: Int, val status: String, val note: String, val strengths: List<String>,
+        val orders: List<String>, val preview: Bitmap?
     )
 
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -38,7 +41,13 @@ class Mt5ScanPanelView(context: Context, private val s: State, private val onTap
         hits.clear()
         c.drawColor(Color.rgb(2, 10, 22))
         c.save(); c.translate(0f, top0); c.scale(sx, sy); c.translate(0f, -72f)
-        header(c); platforms(c); result(c); factors(c); scanButton(c); nav(c); stats(c); record(c); footer(c)
+        header(c); platforms(c)
+        when (s.tab) {
+            "Setting" -> { nav(c, 307f); setting(c) }
+            "Log" -> { nav(c, 307f); log(c) }
+            else -> { result(c); factors(c); scanButton(c); nav(c, 1163f); stats(c); record(c) }
+        }
+        footer(c)
         c.restore()
     }
 
@@ -199,15 +208,108 @@ class Mt5ScanPanelView(context: Context, private val s: State, private val onTap
         hit("scan", q.left, q.top, q.right, q.bottom)
     }
 
-    private fun nav(c: Canvas) {
+    private fun nav(c: Canvas, y: Float) {
         listOf(Triple("target", "Scan", 19f), Triple("clipboard", "Log", 290f), Triple("gear", "Setting", 559f))
             .forEachIndexed { i, (k, name, x) ->
                 val r = x + if (i == 2) 254f else 251f
-                box(c, x, 1163f, r, 1270f, 18f, if (i == 0) Color.rgb(0, 60, 80) else navy, if (i == 0) cyan else line, if (i == 0) 16f else 6f)
-                icon(c, k, (x + r) / 2, 1202f, 46f, if (i == 0) cyan else white)
-                text(c, name, (x + r) / 2, 1253f, 29f, if (i == 0) cyan else white, true)
-                hit("tab:$name", x, 1163f, r, 1270f)
+                val on = name == s.tab || (name == "Scan" && s.tab == "Analisis")
+                box(c, x, y, r, y + 107f, 18f, if (on) Color.rgb(0, 60, 80) else navy, if (on) cyan else line, if (on) 16f else 6f)
+                icon(c, k, (x + r) / 2, y + 39f, 46f, if (on) cyan else white)
+                text(c, name, (x + r) / 2, y + 90f, 29f, if (on) cyan else white, true)
+                hit("tab:$name", x, y, r, y + 107f)
             }
+    }
+
+    private fun card(c: Canvas, title: String, kind: String, t: Float, b: Float) {
+        box(c, 19f, t, 813f, b, 24f, navy, cyan)
+        icon(c, kind, 66f, t + 37f, 40f, cyan); text(c, title, 105f, t + 48f, 31f, cyan)
+    }
+
+    private fun button(c: Canvas, id: String, label: String, l: Float, t: Float, r: Float, b: Float, fill: Int, edge: Int, size: Float = 30f) {
+        box(c, l, t, r, b, 20f, fill, edge, 12f)
+        text(c, label, (l + r) / 2, (t + b) / 2 + size * .35f, size, white, true, r - l - 16f)
+        hit(id, l, t, r, b)
+    }
+
+    private fun exitButton(c: Canvas, t: Float) =
+        button(c, "exit", "⏻  KELUAR PANEL", 19f, t, 813f, t + 95f, Color.rgb(150, 5, 45), red, 36f)
+
+    private fun setting(c: Canvas) {
+        val blue = Color.rgb(10, 45, 80)
+        card(c, "KONTROL", "gear", 435f, 845f)
+        text(c, "Auto Order (MT5)", 48f, 541f, 30f)
+        box(c, 665f, 505f, 780f, 560f, 28f, if (s.auto) Color.rgb(10, 130, 30) else blue, if (s.auto) green else line)
+        p.style = Paint.Style.FILL; p.color = white
+        c.drawCircle(if (s.auto) 752f else 693f, 532.5f, 21f, p)
+        text(c, if (s.auto) "ON" else "OFF", 600f, 542f, 28f, if (s.auto) green else white)
+        hit("auto", 40f, 495f, 795f, 570f)
+        listOf(Triple("lot", "Lot", s.lot), Triple("sl", "SL (pips)", "${s.sl}"), Triple("tp", "TP (pips)", "${s.tpips}"))
+            .forEachIndexed { i, (k, name, v) ->
+                val x = 40f + i * 254f
+                text(c, name, x, 616f, 25f)
+                box(c, x, 632f, x + 244f, 710f, 16f, blue, line, 4f)
+                text(c, v, x + 56f, 682f, 32f, center = true, max = 100f)
+                button(c, "$k-", "−", x + 112f, 638f, x + 174f, 704f, navy, line, 38f)
+                button(c, "$k+", "+", x + 178f, 638f, x + 238f, 704f, navy, line, 38f)
+            }
+        button(c, "buy", "↗  BUY", 40f, 735f, 408f, 825f, Color.rgb(10, 140, 30), green, 40f)
+        button(c, "sell", "↘  SELL", 424f, 735f, 792f, 825f, Color.rgb(170, 10, 45), red, 40f)
+
+        card(c, "SETTING SINYAL", "bars", 870f, 1120f)
+        text(c, "Selisih poin minimum (1–50)", 48f, 960f, 26f)
+        listOf("-5", "-1").forEachIndexed { i, v -> button(c, "diff$v", v, 40f + i * 130f, 980f, 158f + i * 130f, 1050f, blue, line) }
+        text(c, "${s.diff}", 416f, 1032f, 46f, cyan, true)
+        listOf("+1", "+5").forEachIndexed { i, v -> button(c, "diff$v", v, 544f + i * 130f, 980f, 662f + i * 130f, 1050f, blue, line) }
+        text(c, "Minimal faktor searah: ${s.minAligned} dari 10", 48f, 1095f, 24f)
+
+        card(c, "ALAT & DIAGNOSTIK", "server", 1145f, 1455f)
+        text(c, "Buka layar Order Baru di MT5 dulu.", 48f, 1232f, 24f)
+        button(c, "dump", "Rekam layar MT5", 40f, 1255f, 792f, 1335f, blue, cyan)
+        button(c, "fillBUY", "Isi form BUY", 40f, 1355f, 408f, 1435f, blue, green)
+        button(c, "fillSELL", "Isi form SELL", 424f, 1355f, 792f, 1435f, blue, red)
+        exitButton(c, 1590f)
+    }
+
+    private fun wrap(c: Canvas, v: String, y: Float, lines: Int, color: Int = white) {
+        p.textSize = 25f
+        p.typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+        val out = ArrayList<String>()
+        var row = ""
+        for (word in v.split(" ")) {
+            val next = if (row.isEmpty()) word else "$row $word"
+            if (p.measureText(next) > 730f && row.isNotEmpty()) { out.add(row); row = word } else row = next
+        }
+        out.add(row)
+        out.take(lines).forEachIndexed { i, t -> text(c, t, 48f, y + i * 34f, 25f, color, max = 735f) }
+    }
+
+    private fun log(c: Canvas) {
+        card(c, "LOG SCAN MT5", "clipboard", 435f, 1075f)
+        wrap(c, s.status, 525f, 2, cyan)
+        val color = when (s.action) { "BUY" -> green; "SELL" -> red; else -> white }
+        text(c, s.action ?: "Belum ada hasil", 48f, 607f, 38f, color)
+        wrap(c, s.note, 650f, 2)
+        val names = listOf("Trend", "Price Action", "Support / Resistance", "Momentum", "Candlestick",
+            "Bollinger + EMA", "RSI (14)", "MACD (12,26,9)", "Stochastic (14,3,3)", "ADX (14)")
+        names.forEachIndexed { i, name ->
+            val y = 737f + i * 33f
+            val v = s.strengths.getOrElse(i) { "—" }
+            text(c, name, 48f, y, 24f)
+            text(c, v, 660f, y, 24f, if (v.startsWith("+")) green else if (v.startsWith("-")) red else white)
+        }
+        card(c, "PREVIEW SCAN", "target", 1095f, 1460f)
+        val image = s.preview
+        if (image == null || image.isRecycled) text(c, "Belum ada gambar", 416f, 1300f, 26f, Color.GRAY, true)
+        else {
+            val k = minOf(750f / image.width, 280f / image.height)
+            val w = image.width * k
+            val h = image.height * k
+            c.drawBitmap(image, null, RectF(416f - w / 2, 1305f - h / 2, 416f + w / 2, 1305f + h / 2), p)
+        }
+        card(c, "CATATAN ORDER", "edit", 1480f, 1610f)
+        if (s.orders.isEmpty()) wrap(c, "Belum ada order", 1565f, 1, Color.GRAY)
+        s.orders.take(2).forEachIndexed { i, t -> text(c, t, 48f, 1562f + i * 32f, 23f, max = 735f) }
+        exitButton(c, 1630f)
     }
 
     private fun stats(c: Canvas) {
@@ -263,7 +365,8 @@ class Mt5ScanPanelView(context: Context, private val s: State, private val onTap
         if (e.action == MotionEvent.ACTION_UP) {
             val x = e.x / sx
             val y = (e.y - top0) / sy + 72f
-            hits.firstOrNull { it.first.contains(x, y) }?.let { performClick(); onTap(it.second) }
+            val long = e.eventTime - e.downTime > 500
+            hits.firstOrNull { it.first.contains(x, y) }?.let { performClick(); onTap(if (long) "long:${it.second}" else it.second) }
         }
         return true
     }
