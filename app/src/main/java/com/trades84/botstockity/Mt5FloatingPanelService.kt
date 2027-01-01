@@ -133,6 +133,12 @@ class Mt5FloatingPanelService : Service() {
             setPadding(0, dp(18), 0, dp(6))
         })
         addView(toolActionButton("Rekam layar MT5", "scan") { dumpScreen() }, LinearLayout.LayoutParams(-1, dp(52)))
+        addView(label("Uji isi form (tidak menekan BUY/SELL). Buka Order Baru dulu.", 13, WHITE).apply {
+            setPadding(0, dp(18), 0, dp(6))
+        })
+        listOf("BUY", "SELL").forEach { side ->
+            addView(toolActionButton("Isi form $side", "scan") { fillForm(side) }, LinearLayout.LayoutParams(-1, dp(52)))
+        }
     }
 
     private fun actionColor() = when (signal?.action) { "BUY" -> GREEN; "SELL" -> RED; else -> WHITE }
@@ -284,6 +290,23 @@ class Mt5FloatingPanelService : Service() {
                 }
             }
         }
+    }
+
+    /** Panel diperkecil dulu agar layar Order Baru terbaca, lalu kolom diisi. */
+    private fun fillForm(side: String) {
+        val service = StockityAccessibilityService.instance
+        if (service == null) {
+            Toast.makeText(this, "Aktifkan dulu Accessibility (Pengaturan aplikasi)", Toast.LENGTH_LONG).show()
+            return
+        }
+        restoreMode = FULL
+        mode = MIN
+        render()
+        android.os.Handler(mainLooper).postDelayed({
+            Mt5OrderFormFiller(service).fill(side, lot() / 100.0, stopPips(), targetPips()) { message ->
+                Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+            }
+        }, 600L)
     }
 
     /** Menyalin susunan layar MT5 ke clipboard untuk diagnostik. Hanya membaca. */
