@@ -214,3 +214,5 @@ jobs:
           retention-days: 14
 
 # Re-run CI after scanner icon Kotlin compile fixes.
+
+# Trigger validation for the updated neon factor icon UI.
