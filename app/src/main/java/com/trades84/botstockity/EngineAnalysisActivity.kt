@@ -511,9 +511,28 @@ class EngineAnalysisActivity : Activity() {
             bottomMargin = dp(5)
         })
         val resultHeading = text("HASIL ANALISIS  •  FAKTOR", 12, Color.rgb(35,205,220), true).apply {
-            visibility = android.view.View.GONE
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
         }
-        resultPanel.addView(resultHeading)
+        EngineUiStyle.load(this)
+        EngineUiStyle.frame(resultPanel, 16)
+        val animationToggle = text(EngineUiStyle.label(), 11, Color.rgb(45, 205, 220), true).apply {
+            gravity = Gravity.END
+            setPadding(dp(8), dp(4), dp(8), dp(4))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                EngineUiStyle.toggle(this@EngineAnalysisActivity)
+                text = EngineUiStyle.label()
+            }
+        }
+        val headerRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(resultHeading, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(animationToggle, LinearLayout.LayoutParams(-2, -2))
+        }
+        resultPanel.addView(headerRow, LinearLayout.LayoutParams(-1, dp(28)))
         resultView = text("", 12, Color.WHITE).apply {
             setLineSpacing(dp(3).toFloat(), 1.02f)
         }
@@ -751,6 +770,7 @@ class EngineAnalysisActivity : Activity() {
                 setStroke(dp(1), Color.rgb(44, 76, 101))
             }
         }
+        EngineUiStyle.frame(amountControls, 12)
         amountControls.addView(text("GANTI NOMINAL • DEMO / RIIL", 11, Color.rgb(45, 205, 220), true))
         val amountFields = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         fun amountEdit(hintText: String, initial: String): android.widget.EditText =
@@ -1043,13 +1063,12 @@ class EngineAnalysisActivity : Activity() {
         resultPanelView = resultPanel
         resultPanel.addView(resultScroll, LinearLayout.LayoutParams(-1, 0, 1f))
         resultScroll.visibility = android.view.View.GONE
-        resultPanel.minimumHeight = dp(34)
+        resultPanel.minimumHeight = dp(54)
         resultPanel.setOnClickListener {
             resultPanelExpanded = !resultPanelExpanded
             resultScroll.visibility = if (resultPanelExpanded) android.view.View.VISIBLE else android.view.View.GONE
-            resultHeading.visibility = if (resultPanelExpanded) android.view.View.VISIBLE else android.view.View.GONE
             resultPanel.layoutParams = resultPanel.layoutParams.apply {
-                height = if (resultPanelExpanded) ((chartStageView?.height ?: resources.displayMetrics.heightPixels) * 0.42f).toInt() else dp(34)
+                height = if (resultPanelExpanded) ((chartStageView?.height ?: resources.displayMetrics.heightPixels) * 0.42f).toInt() else dp(54)
                 (this as? LinearLayout.LayoutParams)?.weight = 0f
             }
             resultPanel.requestLayout()
@@ -1065,9 +1084,8 @@ class EngineAnalysisActivity : Activity() {
                     if (kotlin.math.abs(delta) > dp(12)) resultPanelExpanded = delta < 0
                     else resultPanelExpanded = !resultPanelExpanded
                     resultScroll.visibility = if (resultPanelExpanded) android.view.View.VISIBLE else android.view.View.GONE
-                    resultHeading.visibility = if (resultPanelExpanded) android.view.View.VISIBLE else android.view.View.GONE
                     resultPanel.layoutParams = resultPanel.layoutParams.apply {
-                        height = if (resultPanelExpanded) (resources.displayMetrics.heightPixels * 0.42f).toInt() else dp(34)
+                        height = if (resultPanelExpanded) (resources.displayMetrics.heightPixels * 0.42f).toInt() else dp(54)
                         (this as? LinearLayout.LayoutParams)?.weight = 0f
                     }
                     resultPanel.requestLayout()
@@ -1078,7 +1096,7 @@ class EngineAnalysisActivity : Activity() {
         }
         // Panel hasil berada di dalam area chart, bukan di atas kontrol transaksi Stockity.
         chartStage.addView(resultPanel, android.widget.FrameLayout.LayoutParams(
-            -1, dp(42), Gravity.BOTTOM
+            -1, dp(54), Gravity.BOTTOM
         ).apply {
             bottomMargin = dp(8)
             marginStart = dp(12)
@@ -1103,6 +1121,8 @@ class EngineAnalysisActivity : Activity() {
             isClickable = true
             isFocusable = true
         }
+        EngineUiStyle.frame(engineCard, 18)
+        EngineUiStyle.radar(scanButton)
         engineCard.addView(engineTitle, LinearLayout.LayoutParams(-1, dp(24)))
         engineCard.addView(scanButton, LinearLayout.LayoutParams(dp(70), dp(70)).apply {
             gravity = Gravity.CENTER
@@ -1172,9 +1192,8 @@ class EngineAnalysisActivity : Activity() {
                         resultPanelView?.visibility = if (showResultPanel) android.view.View.VISIBLE else android.view.View.GONE
                         if (showResultPanel) {
                             resultPanelExpanded = false
-                            resultPanelView?.layoutParams = resultPanelView?.layoutParams?.apply { height = dp(42) }
+                            resultPanelView?.layoutParams = resultPanelView?.layoutParams?.apply { height = dp(54) }
                             resultScroll.visibility = android.view.View.GONE
-                            resultHeading.visibility = android.view.View.GONE
                         }
                         view.performClick()
                     } else {
@@ -1313,7 +1332,7 @@ class EngineAnalysisActivity : Activity() {
         }
         busy = true
         scanButton.text = "SCANNING..."
-        scanShimmer.start()
+        if (EngineUiStyle.on) scanShimmer.start()
         scanVisualState = "scanning"
         scanVisualSignal = "WAIT"
         scanAnimationPhase = 0f
@@ -1555,7 +1574,6 @@ private fun renderProfessionalReport(raw: String) {
         val label = if (splitAt > 0) line.substring(0, splitAt).trim() else "INFO"
         val value = if (splitAt > 0) line.substring(splitAt + 1).trim() else line
         val row = android.widget.TableRow(this@EngineAnalysisActivity).apply {
-            setBackgroundColor(0xff142438.toInt())
             addView(TextView(this@EngineAnalysisActivity).apply {
                 text = label
                 textSize = 10f
@@ -1572,8 +1590,9 @@ private fun renderProfessionalReport(raw: String) {
                 setPadding(dp(6), dp(7), dp(8), dp(7))
             }, android.widget.TableRow.LayoutParams(0, -2, 1.7f))
         }
+        EngineUiStyle.row(row, Color.rgb(45, 205, 220), false, summaryTable.childCount)
         summaryTable.addView(row, android.widget.TableLayout.LayoutParams(-1, -2).apply {
-            bottomMargin = dp(1)
+            bottomMargin = dp(3)
         })
     }
     val names = listOf(
@@ -1605,16 +1624,14 @@ private fun renderProfessionalReport(raw: String) {
         }
     fun addRow(label: String, weight: String, value: String, direction: String, color: Int, header: Boolean = false) {
         val row = android.widget.TableRow(this@EngineAnalysisActivity).apply {
-            setBackgroundColor(if (header) 0xff1b3045.toInt() else 0xff142438.toInt())
             addView(cell(label, if (header) cyan else Color.WHITE, header), android.widget.TableRow.LayoutParams(0, -2, 1.45f))
             addView(cell(weight, if (header) cyan else Color.rgb(115, 205, 220), true), android.widget.TableRow.LayoutParams(0, -2, 0.62f))
             addView(cell(value, if (header) cyan else color, true), android.widget.TableRow.LayoutParams(0, -2, 0.68f))
             addView(cell(direction, if (header) cyan else color, true), android.widget.TableRow.LayoutParams(0, -2, 0.95f))
         }
-        row.showDividers = LinearLayout.SHOW_DIVIDER_MIDDLE
-        row.dividerDrawable = android.graphics.drawable.ColorDrawable(0xff38536a.toInt())
+        EngineUiStyle.row(row, color, header, factorTable.childCount)
         factorTable.addView(row, android.widget.TableLayout.LayoutParams(-1, -2).apply {
-            bottomMargin = dp(1)
+            bottomMargin = dp(3)
         })
     }
     addRow("FAKTOR", "BOBOT", "NILAI", "ARAH", cyan, true)
@@ -1631,7 +1648,8 @@ private fun renderProfessionalReport(raw: String) {
             else -> muted
         }
         val weight = factorWeights[name]?.let { "%.1f%%".format(Locale.US, it) } ?: "--"
-        addRow(name, weight, "%+.3f".format(Locale.US, value), direction, color)
+        val arrow = when (direction) { "BULLISH" -> "▲ "; "BEARISH" -> "▼ "; else -> "• " }
+        addRow(name, weight, "%+.3f".format(Locale.US, value), arrow + direction, color)
     }
     resultView.text = heading
     summaryTable.visibility = android.view.View.VISIBLE
