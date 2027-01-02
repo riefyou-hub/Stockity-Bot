@@ -11,6 +11,11 @@ object PlatformLearning {
         prefs.getString("${platform}_weights", null)?.split(",")?.mapNotNull { it.toDoubleOrNull() }
             ?.takeIf { it.size == 10 } ?: List(10) { 10.0 }
 
+    /** Bobot sebelum pembelajaran terakhir, untuk menampilkan naik/turun. */
+    fun previousWeights(prefs: SharedPreferences, platform: String): List<Double> =
+        prefs.getString("${platform}_weights_lama", null)?.split(",")?.mapNotNull { it.toDoubleOrNull() }
+            ?.takeIf { it.size == 10 } ?: List(10) { 10.0 }
+
     fun progress(prefs: SharedPreferences, platform: String) = prefs.getInt("${platform}_samples", 0) % BATCH
 
     /** Skor dan keputusan memakai bobot platform; daftar faktor asli tetap disimpan. */
@@ -34,7 +39,8 @@ object PlatformLearning {
         val samples = prefs.getInt("${platform}_samples", 0) + 1
         val edit = prefs.edit().remove("${platform}_pending").putInt("${platform}_samples", samples)
             .putString("${platform}_history", history.joinToString("\n"))
-        if (samples % BATCH == 0) edit.putString("${platform}_weights", learn(history).joinToString(","))
+        if (samples % BATCH == 0) edit.putString("${platform}_weights_lama", weights(prefs, platform).joinToString(","))
+            .putString("${platform}_weights", learn(history).joinToString(","))
         edit.apply()
         return true
     }

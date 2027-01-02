@@ -652,7 +652,8 @@ class Mt5FloatingPanelService : Service() {
                 current?.factors?.firstOrNull { it.name == name }?.let { "%+.3f".format(java.util.Locale.US, it.strength) } ?: "—"
             }, orderEvents.toList(), preview, platform, "belajar ${PlatformLearning.progress(settings(), platform)}/${PlatformLearning.BATCH}",
             settings().getInt("${platform}_total_batal", 0),
-            settings().getString("${platform}_riwayat", "")!!.split("\n").filter { it.isNotBlank() })
+            settings().getString("${platform}_riwayat", "")!!.split("\n").filter { it.isNotBlank() },
+            PlatformLearning.weights(settings(), platform), PlatformLearning.previousWeights(settings(), platform))
         return Mt5ScanPanelView(this, state) { raw ->
             val id = raw.removePrefix("long:")
             val times = if (raw.startsWith("long:")) 10 else 1
@@ -778,6 +779,10 @@ class Mt5FloatingPanelService : Service() {
         prefs.edit().putInt(key, prefs.getInt(key, 0) + 1)
             .putString("${platform}_riwayat", history.take(100).joinToString("\n")).apply()
         status = "Hasil ${platform.uppercase()} dicatat: $outcome"
+        if (outcome != "BATAL" && PlatformLearning.progress(prefs, platform) == 0) {
+            status = "Bobot ${platform.uppercase()} diperbarui — lihat menu Log"
+            Toast.makeText(this, status, Toast.LENGTH_LONG).show()
+        }
         render()
     }
 

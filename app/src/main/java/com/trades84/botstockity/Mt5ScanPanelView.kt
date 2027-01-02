@@ -16,7 +16,8 @@ class Mt5ScanPanelView(context: Context, private val s: State, private val onTap
         val tab: String, val auto: Boolean, val lot: String, val sl: Int, val tpips: Int, val diff: Int,
         val minAligned: Int, val status: String, val note: String, val strengths: List<String>,
         val orders: List<String>, val preview: Bitmap?, val platform: String, val learn: String,
-        val cancels: Int, val history: List<String>
+        val cancels: Int, val history: List<String>,
+        val weights: List<Double>, val before: List<Double>
     )
 
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -297,12 +298,21 @@ class Mt5ScanPanelView(context: Context, private val s: State, private val onTap
         wrap(c, s.note, 650f, 2)
         val names = listOf("Trend", "Price Action", "Support / Resistance", "Momentum", "Candlestick",
             "Bollinger + EMA", "RSI (14)", "MACD (12,26,9)", "Stochastic (14,3,3)", "ADX (14)")
+        text(c, "Faktor", 48f, 710f, 22f, cyan); text(c, "Nilai", 420f, 710f, 22f, cyan)
+        text(c, "Bobot", 545f, 710f, 22f, cyan); text(c, "Perubahan", 665f, 710f, 22f, cyan, max = 130f)
         names.forEachIndexed { i, name ->
-            val y = 737f + i * 33f
+            val y = 744f + i * 31f
             val v = s.strengths.getOrElse(i) { "—" }
-            text(c, name, 48f, y, 24f)
-            text(c, v, 660f, y, 24f, if (v.startsWith("+0.000")) white else if (v.startsWith("+")) green else if (v.startsWith("-")) red else white)
+            text(c, name, 48f, y, 23f, max = 350f)
+            text(c, v, 420f, y, 23f, if (v.startsWith("+0.000")) white else if (v.startsWith("+")) green else if (v.startsWith("-")) red else white)
+            val weight = s.weights.getOrElse(i) { 10.0 }
+            val change = weight - s.before.getOrElse(i) { 10.0 }
+            text(c, "%.1f".format(java.util.Locale.US, weight), 545f, y, 23f)
+            val mark = when { change >= .05 -> "▲ +"; change <= -.05 -> "▼ "; else -> "=" }
+            val amount = if (kotlin.math.abs(change) < .05) "" else "%.1f".format(java.util.Locale.US, change)
+            text(c, mark + amount, 665f, y, 23f, if (change >= .05) green else if (change <= -.05) red else Color.GRAY, max = 135f)
         }
+        text(c, "Bobot awal 10.0 • ${s.learn} hasil menuju pembaruan", 48f, 1062f, 21f, Color.GRAY, max = 735f)
         card(c, "PREVIEW (ketuk untuk perbesar)", "target", 1095f, 1360f)
         val image = s.preview
         if (image == null || image.isRecycled) text(c, "Belum ada gambar", 416f, 1250f, 26f, Color.GRAY, true)
