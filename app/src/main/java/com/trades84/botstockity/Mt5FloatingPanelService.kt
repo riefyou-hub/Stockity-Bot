@@ -173,7 +173,7 @@ class Mt5FloatingPanelService : Service() {
         if (hide) { panel?.let { runCatching { wm.removeView(it) } }; panel = null }
         else if (mode != MIN) render()
         handler.postDelayed({
-            if (id == scanId) reader.captureDisplay({ }) { bitmap, error, _ ->
+            val onShot = { bitmap: android.graphics.Bitmap?, error: String? ->
                 if (bitmap == null) finishScan(id, null, error ?: "Tangkapan kosong", null)
                 else Thread {
                     val outcome = runCatching { if (target == "olymp") analyzeOlymp(bitmap) else analyzeStockity(bitmap) }.getOrNull()
@@ -187,7 +187,36 @@ class Mt5FloatingPanelService : Service() {
                     }
                 }.start()
             }
+            if (id == scanId) {
+                if (target == "olymp") captureOlymp(reader, id, onShot)
+                else reader.captureDisplay({ }) { bitmap, error, _ -> onShot(bitmap, error) }
+            }
         }, if (hide) 450L else 0L)
+    }
+
+    /** Tanpa kedip di Android 14+; panel hanya dilepas bila jendela Olymptrade tidak bisa dipotret. */
+    private fun captureOlymp(reader: StockityAccessibilityService, id: Int, done: (android.graphics.Bitmap?, String?) -> Unit) {
+        if (android.os.Build.VERSION.SDK_INT < 34) { reader.captureScreen(done); return }
+        // Panel dibuat tembus sentuh sesaat (tampilan tetap) agar jendela di belakangnya terdaftar.
+        setPanelTouchable(false)
+        handler.postDelayed({
+            if (id == scanId) reader.captureAppWindow { bitmap, _ ->
+                setPanelTouchable(true)
+                if (bitmap != null) done(bitmap, null)
+                else if (id == scanId) {
+                    panel?.let { runCatching { wm.removeView(it) } }; panel = null
+                    handler.postDelayed({ if (id == scanId) reader.captureScreen(done) }, 450L)
+                }
+            } else setPanelTouchable(true)
+        }, 300L)
+    }
+
+    private fun setPanelTouchable(touchable: Boolean) {
+        val host = panel ?: return
+        val params = host.layoutParams as? WindowManager.LayoutParams ?: return
+        val flag = WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        params.flags = if (touchable) params.flags and flag.inv() else params.flags or flag
+        runCatching { wm.updateViewLayout(host, params) }
     }
 
     /** Memakai detektor candle Stockity yang sudah ada; chart Stockity harus pada timeframe 1m. */
@@ -323,6 +352,8 @@ class Mt5FloatingPanelService : Service() {
         if (learned?.action == "BUY" || learned?.action == "SELL")
             settings().edit().putInt(totalKey, settings().getInt(totalKey, 0) + 1).apply()
         status = message
+        // Scan gagal tidak boleh diam: tampilkan alasannya.
+        if (result == null) Toast.makeText(this, message, Toast.LENGTH_LONG).show()
         preview = image
         if (auto) {
             if (learned?.action == "BUY" || learned?.action == "SELL") alertSignal()

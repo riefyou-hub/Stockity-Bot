@@ -32,7 +32,7 @@ object OlympCandleDetector {
             val kind = columns[i]
             var j = i
             while (j < columns.size && columns[j] == kind) j++
-            if (kind != 0 && j - i >= 5) {
+            if (kind != 0 && j - i >= 3) {
                 val a = left + i; val b = left + j - 1
                 var high = -1; var low = -1; var bodyTop = -1; var bodyBottom = -1
                 var widest = 0; var widestY = 0
