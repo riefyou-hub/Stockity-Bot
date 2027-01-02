@@ -288,7 +288,7 @@ class Mt5ScanPanelView(context: Context, private val s: State, private val onTap
     }
 
     private fun log(c: Canvas) {
-        card(c, "LOG SCAN ${s.platform.uppercase()}", "clipboard", 435f, 1075f)
+        card(c, "LOG SCAN ${if (s.platform == "olymp") "OLYMPTRADE" else s.platform.uppercase()}", "clipboard", 435f, 1075f)
         wrap(c, s.status, 525f, 2, cyan)
         val color = when (s.action) { "BUY" -> green; "SELL" -> red; else -> white }
         text(c, s.action ?: "Belum ada hasil", 48f, 607f, 38f, color)
@@ -323,7 +323,7 @@ class Mt5ScanPanelView(context: Context, private val s: State, private val onTap
 
     private fun stats(c: Canvas) {
         box(c, 19f, 1291f, 813f, 1528f, 22f, navy, line)
-        icon(c, "bars", 66f, 1325f, 38f, cyan); text(c, "STATISTIK ${s.platform.uppercase()} • ${s.learn}", 105f, 1336f, 30f, max = 535f)
+        icon(c, "bars", 66f, 1325f, 38f, cyan); text(c, "STATISTIK ${if (s.platform == "olymp") "OLYMPTRADE" else s.platform.uppercase()} • ${s.learn}", 105f, 1336f, 30f, max = 535f)
         val purple = Color.rgb(165, 70, 255)
         box(c, 656f, 1303f, 803f, 1350f, 23f, Color.rgb(35, 15, 70), purple)
         icon(c, "reset", 693f, 1326f, 34f, white); text(c, "Reset", 722f, 1335f, 25f)
@@ -364,7 +364,7 @@ class Mt5ScanPanelView(context: Context, private val s: State, private val onTap
         box(c, 19f, 1743f, 813f, 1816f, 26f, navy, line)
         icon(c, "server", 60f, 1780f, 38f, cyan); text(c, "Status Platform :", 88f, 1788f, 22f, max = 146f)
         box(c, 236f, 1756f, 317f, 1804f, 22f, navy, cyan)
-        text(c, if (s.platform == "mt5") "MT5" else "STK", 276f, 1789f, 26f, center = true)
+        text(c, when (s.platform) { "mt5" -> "MT5"; "olymp" -> "OLY"; else -> "STK" }, 276f, 1789f, 26f, center = true)
         val color = if (s.connected) green else red
         p.style = Paint.Style.FILL; p.color = color; c.drawCircle(347f, 1780f, 11f, p)
         text(c, if (s.connected) "Terhubung" else "Terputus", 369f, 1788f, 23f, color, max = 122f)

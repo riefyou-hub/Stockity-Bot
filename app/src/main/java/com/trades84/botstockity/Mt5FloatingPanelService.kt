@@ -156,7 +156,7 @@ class Mt5FloatingPanelService : Service() {
         }
         scanning = true
         val id = ++scanId
-        if (platform == "stockity") { scanStockity(reader, id); return }
+        if (platform != "mt5") { scanDisplay(reader, id); return }
         // Android 14+ memotret jendela MT5 saja: panel tidak perlu dilepas, jadi tidak berkedip.
         if (android.os.Build.VERSION.SDK_INT >= 34) {
             status = "Scan berjalan..."
@@ -165,8 +165,9 @@ class Mt5FloatingPanelService : Service() {
         } else hideAndCapture(reader, id)
     }
 
-    private fun scanStockity(reader: StockityAccessibilityService, id: Int) {
-        status = "Scan Stockity berjalan..."
+    private fun scanDisplay(reader: StockityAccessibilityService, id: Int) {
+        val target = platform
+        status = "Scan ${if (target == "olymp") "Olymptrade" else "Stockity"} berjalan..."
         // Android 11-13 memotret seluruh layar, jadi panel dilepas sesaat.
         val hide = android.os.Build.VERSION.SDK_INT < 34
         if (hide) { panel?.let { runCatching { wm.removeView(it) } }; panel = null }
@@ -175,8 +176,8 @@ class Mt5FloatingPanelService : Service() {
             if (id == scanId) reader.captureDisplay({ }) { bitmap, error, _ ->
                 if (bitmap == null) finishScan(id, null, error ?: "Tangkapan kosong", null)
                 else Thread {
-                    val outcome = runCatching { analyzeStockity(bitmap) }.getOrNull()
-                    val market = runCatching { readStockityMarket(bitmap) }.getOrNull()
+                    val outcome = runCatching { if (target == "olymp") analyzeOlymp(bitmap) else analyzeStockity(bitmap) }.getOrNull()
+                    val market = runCatching { if (target == "olymp") readOlympMarket(bitmap) else readStockityMarket(bitmap) }.getOrNull()
                     handler.post {
                         if (id == scanId) {
                             pair = market
@@ -209,11 +210,25 @@ class Mt5FloatingPanelService : Service() {
             ?.replace(Regex("^(?:(?:[^A-Za-z\\s]+|\\S)\\s+)+"), "")?.takeIf { it.length >= 3 }
     }
 
+    /** Chart Olymptrade harus pada timeframe 1m. */
+    private fun analyzeOlymp(bitmap: android.graphics.Bitmap): Triple<Mt5Analysis.Signal?, String, android.graphics.Bitmap?> {
+        val candles = OlympCandleDetector.detect(bitmap)
+        val result = Mt5Analysis.evaluate(candles, difference())
+        val text = if (result == null) "Candle kurang: ${candles.size} terbaca, butuh ${Mt5Analysis.MINIMUM_CANDLES + 1}. Perkecil chart."
+            else "Scan Olymptrade • ${result.candleCount} candle tutup"
+        return Triple(result, text, Mt5Preview.numbered(bitmap, candles))
+    }
+
+    /** Nama market ada di baris pilihan aset, tepat di bawah chart. */
+    private fun readOlympMarket(bitmap: android.graphics.Bitmap): String? {
+        val crop = android.graphics.Bitmap.createBitmap(bitmap, bitmap.width * 14 / 100, bitmap.height * 665 / 1000,
+            bitmap.width * 47 / 100, bitmap.height * 5 / 100)
+        val task = recognizer.process(com.google.mlkit.vision.common.InputImage.fromBitmap(crop, 0))
+        val text = com.google.android.gms.tasks.Tasks.await(task, 3, java.util.concurrent.TimeUnit.SECONDS).text
+        return text.lines().map { it.trim() }.maxByOrNull { line -> line.count { it.isLetter() } }?.takeIf { it.length >= 3 }
+    }
+
     private fun selectPlatform(name: String) {
-        if (name == "olymp") {
-            Toast.makeText(this, "Scan Olymptrade belum tersedia", Toast.LENGTH_SHORT).show()
-            return
-        }
         if (name == platform) return
         stopAuto()
         scanId++
@@ -224,7 +239,7 @@ class Mt5FloatingPanelService : Service() {
         pair = null
         timeframe = null
         lastScan = "--:--"
-        status = if (name == "stockity") "Buka chart Stockity 1m, lalu tekan Scan" else "Buka chart MT5, lalu tekan Scan"
+        status = when (name) { "stockity" -> "Buka chart Stockity 1m, lalu tekan Scan"; "olymp" -> "Buka chart Olymptrade 1m, lalu tekan Scan"; else -> "Buka chart MT5, lalu tekan Scan" }
         render()
     }
 
@@ -424,8 +439,13 @@ class Mt5FloatingPanelService : Service() {
             android.graphics.PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = if (mode == MIN) (resources.displayMetrics.widthPixels - dp(88)).coerceAtLeast(dp(8)) else dp(12)
-            y = if (mode == FULL) 0 else dp(80)
+            val screen = resources.displayMetrics
+            // Posisi compact dan minim disimpan sendiri-sendiri, hasil geseran pengguna.
+            x = if (mode == FULL) 0 else settings().getInt("panel_x_$mode",
+                if (mode == MIN) (screen.widthPixels - dp(88)).coerceAtLeast(dp(8)) else dp(12))
+                .coerceIn(0, (screen.widthPixels - width).coerceAtLeast(0))
+            y = if (mode == FULL) 0 else settings().getInt("panel_y_$mode", dp(80))
+                .coerceIn(0, (screen.heightPixels - height).coerceAtLeast(0))
         }
         runCatching {
             val host = panel as? android.widget.FrameLayout
@@ -1111,7 +1131,7 @@ class Mt5FloatingPanelService : Service() {
                     if(moved) { params.x=(px+(event.rawX-x0).toInt()).coerceIn(0,(resources.displayMetrics.widthPixels-view.width).coerceAtLeast(0)); params.y=(py+(event.rawY-y0).toInt()).coerceIn(0,(resources.displayMetrics.heightPixels-view.height).coerceAtLeast(0)); runCatching { wm.updateViewLayout(host,params) } }
                     true
                 }
-                MotionEvent.ACTION_UP -> { if(!moved) view.performClick(); true }
+                MotionEvent.ACTION_UP -> { if(!moved) view.performClick() else settings().edit().putInt("panel_x_$mode",params.x).putInt("panel_y_$mode",params.y).apply(); true }
                 MotionEvent.ACTION_CANCEL -> true
                 else -> false
             }
