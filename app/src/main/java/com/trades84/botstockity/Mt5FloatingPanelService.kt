@@ -33,6 +33,7 @@ class Mt5FloatingPanelService : Service() {
     private var scanning = false
     private var scanId = 0
     private var lastScan = "--:--"
+    private var zoomed = false
     private var platform = "mt5"
     private var pair: String? = null
     private var timeframe: String? = null
@@ -196,14 +197,16 @@ class Mt5FloatingPanelService : Service() {
         val result = Mt5Analysis.evaluate(found.candles, difference())
         val text = if (result == null) "Candle kurang: ${found.candles.size} terbaca, butuh ${Mt5Analysis.MINIMUM_CANDLES + 1}. Perkecil chart."
             else "Scan Stockity • ${result.candleCount} candle tutup"
-        return Triple(result, text, found.annotated)
+        return Triple(result, text, Mt5Preview.numbered(bitmap, found.candles))
     }
 
     private fun readStockityMarket(bitmap: android.graphics.Bitmap): String? {
         val crop = android.graphics.Bitmap.createBitmap(bitmap, 0, bitmap.height * 11 / 100, bitmap.width * 7 / 10, bitmap.height * 7 / 100)
         val task = recognizer.process(com.google.mlkit.vision.common.InputImage.fromBitmap(crop, 0))
         val text = com.google.android.gms.tasks.Tasks.await(task, 3, java.util.concurrent.TimeUnit.SECONDS).text
-        return text.lines().firstOrNull { it.contains("%") }?.replace(Regex("\\d+\\s*%.*"), "")?.trim(' ', '+')?.takeIf { it.length >= 3 }
+        return text.lines().firstOrNull { it.contains("%") }?.replace(Regex("\\d+\\s*%.*"), "")?.trim(' ', '+')
+            // Ikon market di kiri nama sering terbaca OCR sebagai angka atau satu huruf.
+            ?.replace(Regex("^(?:(?:[^A-Za-z\\s]+|\\S)\\s+)+"), "")?.takeIf { it.length >= 3 }
     }
 
     private fun selectPlatform(name: String) {
@@ -290,7 +293,7 @@ class Mt5FloatingPanelService : Service() {
             val time = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date())
             "Scan $time • ${result.candleCount} candle tutup"
         }
-        return Triple(result, text, cropped)
+        return Triple(result, text, if (result == null) cropped else Mt5Preview.numbered(bitmap, found.candles))
     }
 
     private fun finishScan(id: Int, result: Mt5Analysis.Signal?, message: String, image: android.graphics.Bitmap?) {
@@ -301,7 +304,9 @@ class Mt5FloatingPanelService : Service() {
         signal = learned
         PlatformLearning.savePending(settings(), platform, learned)
         val totalKey = "${platform}_total_scan"
-        settings().edit().putInt(totalKey, settings().getInt(totalKey, 0) + 1).apply()
+        // Hanya sinyal BUY/SELL yang dihitung; WAIT dan scan gagal tidak.
+        if (learned?.action == "BUY" || learned?.action == "SELL")
+            settings().edit().putInt(totalKey, settings().getInt(totalKey, 0) + 1).apply()
         status = message
         preview = image
         if (auto) {
@@ -573,7 +578,7 @@ class Mt5FloatingPanelService : Service() {
         }
         val directional = current?.action == "BUY" || current?.action == "SELL"
         val state = Mt5ScanPanelView.State(
-            current?.action, if (directional) current!!.aligned * 10 else null, current?.bars ?: 0,
+            current?.action, if (directional) current!!.aligned * 10 else null, if (directional) (current!!.aligned * 6 + 5) / 10 else 0,
             pair ?: "—", timeframe ?: "—", current?.trend ?: "—",
             if (directional) "${current!!.aligned}/10" else "—", marks, scanning,
             settings().getInt("${platform}_total_scan", 0), settings().getInt("${platform}_total_win", 0),
@@ -581,7 +586,9 @@ class Mt5FloatingPanelService : Service() {
             tab, auto, lotText(), stopPips(), targetPips(), difference(), Mt5Analysis.MINIMUM_ALIGNED, status,
             current?.note ?: "", names.map { name ->
                 current?.factors?.firstOrNull { it.name == name }?.let { "%+.3f".format(java.util.Locale.US, it.strength) } ?: "—"
-            }, orderEvents.toList(), preview, platform, "belajar ${PlatformLearning.progress(settings(), platform)}/${PlatformLearning.BATCH}")
+            }, orderEvents.toList(), preview, platform, "belajar ${PlatformLearning.progress(settings(), platform)}/${PlatformLearning.BATCH}",
+            settings().getInt("${platform}_total_batal", 0),
+            settings().getString("${platform}_riwayat", "")!!.split("\n").filter { it.isNotBlank() })
         return Mt5ScanPanelView(this, state) { raw ->
             val id = raw.removePrefix("long:")
             val times = if (raw.startsWith("long:")) 10 else 1
@@ -604,16 +611,23 @@ class Mt5FloatingPanelService : Service() {
                 "gear" -> { tab = "Setting"; render() }
                 "minus" -> { mode = COMPACT; render() }
                 "scan" -> { scan(); if (!scanning) Toast.makeText(this, status, Toast.LENGTH_LONG).show() }
-                "reset" -> { settings().edit().putInt("${platform}_total_scan", 0).putInt("${platform}_total_win", 0).putInt("${platform}_total_loss", 0).apply(); render() }
-                "win" -> recordScanResult(true)
-                "loss" -> recordScanResult(false)
+                "reset" -> { settings().edit().putInt("${platform}_total_scan", 0).putInt("${platform}_total_win", 0).putInt("${platform}_total_loss", 0).putInt("${platform}_total_batal", 0).remove("${platform}_riwayat").apply(); render() }
+                "zoom" -> { zoomed = true; render() }
+                "batal" -> recordScanResult("BATAL")
+                "win" -> recordScanResult("WIN")
+                "loss" -> recordScanResult("LOSS")
                 else -> if (id.startsWith("platform:")) selectPlatform(id.removePrefix("platform:")) else if (id.startsWith("tab:")) { tab = id.removePrefix("tab:"); render() }
             }
             Unit
         }
     }
 
-    private fun full(): View = scanPanel()
+    private fun full(): View {
+        val image = preview
+        if (zoomed && image != null && !image.isRecycled) return Mt5ZoomView(this, image) { zoomed = false; render() }
+        zoomed = false
+        return scanPanel()
+    }
 
     private fun platformChip(text: String, icon: String, selected: Boolean) = row().apply {
         gravity = Gravity.CENTER
@@ -677,21 +691,29 @@ class Mt5FloatingPanelService : Service() {
         addView(row().apply { addView(ScannerIcon("edit", CYAN), LinearLayout.LayoutParams(dp(22), dp(22))); addView(label(" CATAT HASIL SINYAL", 15, WHITE, true)) })
         addView(space(6))
         addView(row().apply {
-            addView(iconActionButton("trophy", "WIN", GREEN) { recordScanResult(true) }, LinearLayout.LayoutParams(0, dp(56), 1f))
+            addView(iconActionButton("trophy", "WIN", GREEN) { recordScanResult("WIN") }, LinearLayout.LayoutParams(0, dp(56), 1f))
             addView(spaceW(8))
-            addView(iconActionButton("loss", "LOSS", RED) { recordScanResult(false) }, LinearLayout.LayoutParams(0, dp(56), 1f))
+            addView(iconActionButton("loss", "LOSS", RED) { recordScanResult("LOSS") }, LinearLayout.LayoutParams(0, dp(56), 1f))
         })
     }
 
-    private fun recordScanResult(win: Boolean) {
+    private fun recordScanResult(outcome: String) {
         val prefs = settings()
-        if (!PlatformLearning.record(prefs, platform, win)) {
+        val action = prefs.getString("${platform}_pending", null)?.substringBefore(";")
+        if (action == null) {
             Toast.makeText(this, "Scan sampai muncul BUY/SELL dulu; satu sinyal dicatat sekali", Toast.LENGTH_LONG).show()
             return
         }
-        val key = "${platform}_total_${if (win) "win" else "loss"}"
-        prefs.edit().putInt(key, prefs.getInt(key, 0) + 1).apply()
-        status = "Hasil ${platform.uppercase()} dicatat: ${if (win) "WIN" else "LOSS"}"
+        // BATAL tidak ikut dipelajari dan tidak memengaruhi win rate.
+        if (outcome == "BATAL") prefs.edit().remove("${platform}_pending").apply()
+        else PlatformLearning.record(prefs, platform, outcome == "WIN")
+        val key = "${platform}_total_${outcome.lowercase(java.util.Locale.US)}"
+        val time = java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale.US).format(java.util.Date())
+        val history = listOf("$time  $action  ${pair ?: "-"}  $outcome") +
+            prefs.getString("${platform}_riwayat", "")!!.split("\n").filter { it.isNotBlank() }
+        prefs.edit().putInt(key, prefs.getInt(key, 0) + 1)
+            .putString("${platform}_riwayat", history.take(100).joinToString("\n")).apply()
+        status = "Hasil ${platform.uppercase()} dicatat: $outcome"
         render()
     }
 

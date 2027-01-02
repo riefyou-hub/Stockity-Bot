@@ -15,7 +15,8 @@ class Mt5ScanPanelView(context: Context, private val s: State, private val onTap
         val total: Int, val wins: Int, val losses: Int, val connected: Boolean, val lastScan: String,
         val tab: String, val auto: Boolean, val lot: String, val sl: Int, val tpips: Int, val diff: Int,
         val minAligned: Int, val status: String, val note: String, val strengths: List<String>,
-        val orders: List<String>, val preview: Bitmap?, val platform: String, val learn: String
+        val orders: List<String>, val preview: Bitmap?, val platform: String, val learn: String,
+        val cancels: Int, val history: List<String>
     )
 
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -235,7 +236,7 @@ class Mt5ScanPanelView(context: Context, private val s: State, private val onTap
     }
 
     private fun exitButton(c: Canvas, t: Float) =
-        button(c, "exit", "⏻  KELUAR PANEL", 19f, t, 813f, t + 95f, Color.rgb(150, 5, 45), red, 36f)
+        button(c, "exit", "KELUAR PANEL", 19f, t, 813f, t + 95f, Color.rgb(150, 5, 45), red, 36f)
 
     private fun setting(c: Canvas) {
         val blue = Color.rgb(10, 45, 80)
@@ -298,20 +299,25 @@ class Mt5ScanPanelView(context: Context, private val s: State, private val onTap
             val y = 737f + i * 33f
             val v = s.strengths.getOrElse(i) { "—" }
             text(c, name, 48f, y, 24f)
-            text(c, v, 660f, y, 24f, if (v.startsWith("+")) green else if (v.startsWith("-")) red else white)
+            text(c, v, 660f, y, 24f, if (v.startsWith("+0.000")) white else if (v.startsWith("+")) green else if (v.startsWith("-")) red else white)
         }
-        card(c, "PREVIEW SCAN", "target", 1095f, 1460f)
+        card(c, "PREVIEW (ketuk untuk perbesar)", "target", 1095f, 1360f)
         val image = s.preview
-        if (image == null || image.isRecycled) text(c, "Belum ada gambar", 416f, 1300f, 26f, Color.GRAY, true)
+        if (image == null || image.isRecycled) text(c, "Belum ada gambar", 416f, 1250f, 26f, Color.GRAY, true)
         else {
-            val k = minOf(750f / image.width, 280f / image.height)
+            val k = minOf(750f / image.width, 185f / image.height)
             val w = image.width * k
             val h = image.height * k
-            c.drawBitmap(image, null, RectF(416f - w / 2, 1305f - h / 2, 416f + w / 2, 1305f + h / 2), p)
+            c.drawBitmap(image, null, RectF(416f - w / 2, 1255f - h / 2, 416f + w / 2, 1255f + h / 2), p)
+            hit("zoom", 19f, 1095f, 813f, 1360f)
         }
-        card(c, "CATATAN ORDER", "edit", 1480f, 1610f)
-        if (s.orders.isEmpty()) wrap(c, "Belum ada order", 1565f, 1, Color.GRAY)
-        s.orders.take(2).forEachIndexed { i, t -> text(c, t, 48f, 1562f + i * 32f, 23f, max = 735f) }
+        card(c, "RIWAYAT HASIL", "edit", 1378f, 1610f)
+        val rows = s.history.take(if (s.orders.isEmpty()) 5 else 3) + s.orders.take(2)
+        if (rows.isEmpty()) text(c, "Belum ada hasil dicatat", 48f, 1465f, 25f, Color.GRAY)
+        rows.take(5).forEachIndexed { i, t ->
+            val color = when { t.endsWith("WIN") -> green; t.endsWith("LOSS") -> red; t.endsWith("BATAL") -> Color.YELLOW; else -> white }
+            text(c, t, 48f, 1460f + i * 32f, 23f, color, max = 735f)
+        }
         exitButton(c, 1630f)
     }
 
@@ -325,29 +331,33 @@ class Mt5ScanPanelView(context: Context, private val s: State, private val onTap
         val done = s.wins + s.losses
         val rate = if (done == 0) "0.0%" else "%.1f%%".format(java.util.Locale.US, s.wins * 100.0 / done)
         val cells = listOf(
-            listOf("clipboard", "Total Scan", s.total.toString()), listOf("trophy", "Total Win", s.wins.toString()),
-            listOf("x", "Total Loss", s.losses.toString()), listOf("percent", "Win Rate", rate))
-        val xs = floatArrayOf(25f, 229f, 428f, 625f)
-        val fills = intArrayOf(Color.rgb(5, 35, 90), Color.rgb(5, 80, 15), Color.rgb(90, 5, 30), Color.rgb(5, 35, 75))
-        val edges = intArrayOf(Color.rgb(0, 150, 255), green, red, cyan)
+            listOf("clipboard", "Total Sinyal", s.total.toString()), listOf("trophy", "Total Win", s.wins.toString()),
+            listOf("x", "Total Loss", s.losses.toString()), listOf("minus", "Batal", s.cancels.toString()),
+            listOf("percent", "Win Rate", rate))
+        val fills = intArrayOf(Color.rgb(5, 35, 90), Color.rgb(5, 80, 15), Color.rgb(90, 5, 30), Color.rgb(80, 60, 0), Color.rgb(5, 35, 75))
+        val edges = intArrayOf(Color.rgb(0, 150, 255), green, red, Color.rgb(255, 190, 0), cyan)
         cells.forEachIndexed { i, (k, name, v) ->
-            val x = xs[i]
-            box(c, x, 1364f, x + 185f, 1523f, 20f, fills[i], edges[i], 12f)
-            icon(c, k, x + 93f, 1399f, 44f, if (i == 1) Color.YELLOW else if (i == 2) white else cyan)
-            text(c, name, x + 93f, 1450f, 23f, center = true)
-            text(c, v, x + 93f, 1500f, 44f, if (i == 3) cyan else white, true, 175f)
+            val x = 27f + i * 157f
+            box(c, x, 1364f, x + 150f, 1523f, 18f, fills[i], edges[i], 12f)
+            icon(c, k, x + 75f, 1399f, 40f, if (i == 1 || i == 3) Color.YELLOW else if (i == 2) white else cyan)
+            text(c, name, x + 75f, 1450f, 21f, center = true, max = 138f)
+            text(c, v, x + 75f, 1500f, 40f, if (i == 4) cyan else white, true, 138f)
         }
     }
 
     private fun record(c: Canvas) {
         box(c, 19f, 1545f, 813f, 1735f, 22f, navy, line)
         icon(c, "edit", 66f, 1573f, 42f, white); text(c, "CATAT HASIL SINYAL", 105f, 1584f, 30f)
-        box(c, 38f, 1612f, 408f, 1721f, 24f, Color.rgb(10, 145, 25), green, 18f)
-        icon(c, "trophy", 158f, 1666f, 62f, white); text(c, "WIN", 211f, 1683f, 50f)
-        hit("win", 38f, 1612f, 408f, 1721f)
-        box(c, 430f, 1612f, 799f, 1721f, 24f, Color.rgb(170, 5, 50), red, 18f)
-        icon(c, "x", 542f, 1666f, 60f, white); text(c, "LOSS", 595f, 1683f, 50f)
-        hit("loss", 430f, 1612f, 799f, 1721f)
+        val amber = Color.rgb(255, 190, 0)
+        box(c, 38f, 1612f, 282f, 1721f, 24f, Color.rgb(10, 145, 25), green, 18f)
+        icon(c, "trophy", 95f, 1666f, 52f, white); text(c, "WIN", 137f, 1682f, 44f)
+        hit("win", 38f, 1612f, 282f, 1721f)
+        box(c, 294f, 1612f, 538f, 1721f, 24f, Color.rgb(140, 100, 0), amber, 18f)
+        icon(c, "minus", 340f, 1666f, 46f, white); text(c, "BATAL", 374f, 1682f, 44f, max = 150f)
+        hit("batal", 294f, 1612f, 538f, 1721f)
+        box(c, 550f, 1612f, 799f, 1721f, 24f, Color.rgb(170, 5, 50), red, 18f)
+        icon(c, "x", 600f, 1666f, 50f, white); text(c, "LOSS", 640f, 1682f, 44f, max = 140f)
+        hit("loss", 550f, 1612f, 799f, 1721f)
     }
 
     private fun footer(c: Canvas) {
