@@ -511,9 +511,9 @@ class EngineAnalysisActivity : Activity() {
             bottomMargin = dp(5)
         })
         val resultHeading = text("HASIL ANALISIS  •  FAKTOR", 12, Color.rgb(35,205,220), true).apply {
-            visibility = android.view.View.GONE
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
         }
-        resultPanel.addView(resultHeading)
         EngineUiStyle.load(this)
         EngineUiStyle.frame(resultPanel, 16)
         val animationToggle = text(EngineUiStyle.label(), 11, Color.rgb(45, 205, 220), true).apply {
@@ -526,7 +526,13 @@ class EngineAnalysisActivity : Activity() {
                 text = EngineUiStyle.label()
             }
         }
-        resultPanel.addView(animationToggle, LinearLayout.LayoutParams(-1, -2))
+        val headerRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(resultHeading, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(animationToggle, LinearLayout.LayoutParams(-2, -2))
+        }
+        resultPanel.addView(headerRow, LinearLayout.LayoutParams(-1, dp(28)))
         resultView = text("", 12, Color.WHITE).apply {
             setLineSpacing(dp(3).toFloat(), 1.02f)
         }
@@ -1057,13 +1063,12 @@ class EngineAnalysisActivity : Activity() {
         resultPanelView = resultPanel
         resultPanel.addView(resultScroll, LinearLayout.LayoutParams(-1, 0, 1f))
         resultScroll.visibility = android.view.View.GONE
-        resultPanel.minimumHeight = dp(34)
+        resultPanel.minimumHeight = dp(54)
         resultPanel.setOnClickListener {
             resultPanelExpanded = !resultPanelExpanded
             resultScroll.visibility = if (resultPanelExpanded) android.view.View.VISIBLE else android.view.View.GONE
-            resultHeading.visibility = if (resultPanelExpanded) android.view.View.VISIBLE else android.view.View.GONE
             resultPanel.layoutParams = resultPanel.layoutParams.apply {
-                height = if (resultPanelExpanded) ((chartStageView?.height ?: resources.displayMetrics.heightPixels) * 0.42f).toInt() else dp(34)
+                height = if (resultPanelExpanded) ((chartStageView?.height ?: resources.displayMetrics.heightPixels) * 0.42f).toInt() else dp(54)
                 (this as? LinearLayout.LayoutParams)?.weight = 0f
             }
             resultPanel.requestLayout()
@@ -1079,9 +1084,8 @@ class EngineAnalysisActivity : Activity() {
                     if (kotlin.math.abs(delta) > dp(12)) resultPanelExpanded = delta < 0
                     else resultPanelExpanded = !resultPanelExpanded
                     resultScroll.visibility = if (resultPanelExpanded) android.view.View.VISIBLE else android.view.View.GONE
-                    resultHeading.visibility = if (resultPanelExpanded) android.view.View.VISIBLE else android.view.View.GONE
                     resultPanel.layoutParams = resultPanel.layoutParams.apply {
-                        height = if (resultPanelExpanded) (resources.displayMetrics.heightPixels * 0.42f).toInt() else dp(34)
+                        height = if (resultPanelExpanded) (resources.displayMetrics.heightPixels * 0.42f).toInt() else dp(54)
                         (this as? LinearLayout.LayoutParams)?.weight = 0f
                     }
                     resultPanel.requestLayout()
@@ -1092,7 +1096,7 @@ class EngineAnalysisActivity : Activity() {
         }
         // Panel hasil berada di dalam area chart, bukan di atas kontrol transaksi Stockity.
         chartStage.addView(resultPanel, android.widget.FrameLayout.LayoutParams(
-            -1, dp(42), Gravity.BOTTOM
+            -1, dp(54), Gravity.BOTTOM
         ).apply {
             bottomMargin = dp(8)
             marginStart = dp(12)
@@ -1188,9 +1192,8 @@ class EngineAnalysisActivity : Activity() {
                         resultPanelView?.visibility = if (showResultPanel) android.view.View.VISIBLE else android.view.View.GONE
                         if (showResultPanel) {
                             resultPanelExpanded = false
-                            resultPanelView?.layoutParams = resultPanelView?.layoutParams?.apply { height = dp(42) }
+                            resultPanelView?.layoutParams = resultPanelView?.layoutParams?.apply { height = dp(54) }
                             resultScroll.visibility = android.view.View.GONE
-                            resultHeading.visibility = android.view.View.GONE
                         }
                         view.performClick()
                     } else {
