@@ -208,7 +208,9 @@ class Mt5ScanPanelView(context: Context, private val s: State, private val onTap
         icon(c, "target", 242f, 1084f, 72f, cyan)
         p.style = Paint.Style.FILL; p.color = cyan; c.drawRect(321f, 1053f, 324f, 1115f, p)
         icon(c, "play", 393f, 1084f, 50f, white)
-        text(c, if (s.scanning) "SCAN…" else "SCAN", 437f, 1105f, 58f)
+        text(c, if (s.scanning) "SCAN…" else "SCAN", 437f, 1105f, 58f, max = 150f)
+        text(c, "${Countdown.left()}s", 650f, 1103f, 50f, Countdown.color(), true)
+        postInvalidateDelayed(250)
         hit("scan", q.left, q.top, q.right, q.bottom)
     }
 

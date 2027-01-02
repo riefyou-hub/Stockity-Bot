@@ -19,7 +19,7 @@ object OlympCandleDetector {
         val pixels = IntArray(w * image.height)
         image.getPixels(pixels, 0, w, 0, 0, w, image.height)
         // Batas area chart: melewati bar sentimen di kiri, harga di kanan, menu atas dan bawah.
-        val left = (w * .055f).toInt(); val right = (w * .82f).toInt()
+        val left = (w * .068f).toInt(); val right = (w * .82f).toInt()
         val top = (image.height * .153f).toInt(); val bottom = (image.height * .66f).toInt()
         val columns = IntArray(right - left) { i ->
             var green = 0; var red = 0
@@ -32,7 +32,8 @@ object OlympCandleDetector {
             val kind = columns[i]
             var j = i
             while (j < columns.size && columns[j] == kind) j++
-            if (kind != 0 && j - i >= 3) {
+            // Run yang menempel di batas kiri adalah candle terpotong.
+            if (kind != 0 && i > 0 && j - i >= 3) {
                 val a = left + i; val b = left + j - 1
                 var high = -1; var low = -1; var bodyTop = -1; var bodyBottom = -1
                 var widest = 0; var widestY = 0

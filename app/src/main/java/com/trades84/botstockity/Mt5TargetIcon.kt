@@ -29,9 +29,10 @@ class Mt5TargetIcon(context: Context, private val badge: Boolean) : View(context
         c.drawLine(x, y - r * 1.3f, x, y - r * .75f, p); c.drawLine(x, y + r * .75f, x, y + r * 1.3f, p)
         p.clearShadowLayer()
         if (badge) {
-            p.style = Paint.Style.FILL; p.color = Color.WHITE; p.textAlign = Paint.Align.CENTER
+            p.style = Paint.Style.FILL; p.color = Countdown.color(); p.textAlign = Paint.Align.CENTER
             p.typeface = Typeface.DEFAULT_BOLD; p.textSize = d * .17f
-            c.drawText("SCAN", x, height / 2f + d * .33f, p)
+            c.drawText("${Countdown.left()}s", x, height / 2f + d * .33f, p)
+            postInvalidateDelayed(250)
         }
     }
 }

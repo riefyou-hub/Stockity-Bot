@@ -224,10 +224,11 @@ class Mt5FloatingPanelService : Service() {
         val age = java.util.Calendar.getInstance().get(java.util.Calendar.SECOND)
         val found = CandleDetector.detect(bitmap, "", null, null, "proporsi", 60, age, true)
         found.error?.let { return Triple(null, it, null) }
-        val result = Mt5Analysis.evaluate(found.candles, difference())
+        val used = Countdown.forAnalysis(found.candles)
+        val result = Mt5Analysis.evaluate(used, difference())
         val text = if (result == null) "Candle kurang: ${found.candles.size} terbaca, butuh ${Mt5Analysis.MINIMUM_CANDLES + 1}. Perkecil chart."
-            else "Scan Stockity • ${result.candleCount} candle tutup"
-        return Triple(result, text, Mt5Preview.numbered(bitmap, found.candles))
+            else "Scan Stockity • ${result.candleCount} candle${if (used.size > found.candles.size) " (termasuk berjalan)" else " tutup"}"
+        return Triple(result, text, Mt5Preview.numbered(bitmap, used))
     }
 
     private fun readStockityMarket(bitmap: android.graphics.Bitmap): String? {
@@ -242,10 +243,11 @@ class Mt5FloatingPanelService : Service() {
     /** Chart Olymptrade harus pada timeframe 1m. */
     private fun analyzeOlymp(bitmap: android.graphics.Bitmap): Triple<Mt5Analysis.Signal?, String, android.graphics.Bitmap?> {
         val candles = OlympCandleDetector.detect(bitmap)
-        val result = Mt5Analysis.evaluate(candles, difference())
+        val used = Countdown.forAnalysis(candles)
+        val result = Mt5Analysis.evaluate(used, difference())
         val text = if (result == null) "Candle kurang: ${candles.size} terbaca, butuh ${Mt5Analysis.MINIMUM_CANDLES + 1}. Perkecil chart."
-            else "Scan Olymptrade • ${result.candleCount} candle tutup"
-        return Triple(result, text, Mt5Preview.numbered(bitmap, candles))
+            else "Scan Olymptrade • ${result.candleCount} candle${if (used.size > candles.size) " (termasuk berjalan)" else " tutup"}"
+        return Triple(result, text, Mt5Preview.numbered(bitmap, used))
     }
 
     /** Nama market ada di baris pilihan aset, tepat di bawah chart. */
@@ -330,14 +332,16 @@ class Mt5FloatingPanelService : Service() {
         val cropped = android.graphics.Bitmap.createBitmap(copy, 0, found.top,
             (found.axisX + 1).coerceAtMost(copy.width), (found.bottom - found.top).coerceAtLeast(1))
 
-        val result = Mt5Analysis.evaluate(found.candles, difference())
+        // Aturan 45 detik hanya untuk chart M1.
+        val used = if (timeframe == "M1") Countdown.forAnalysis(found.candles) else found.candles
+        val result = Mt5Analysis.evaluate(used, difference())
         val text = if (result == null) {
             "Candle kurang: ${found.candles.size} terbaca, butuh ${Mt5Analysis.MINIMUM_CANDLES + 1}"
         } else {
             val time = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date())
-            "Scan $time • ${result.candleCount} candle tutup"
+            "Scan $time • ${result.candleCount} candle${if (used.size > found.candles.size) " (termasuk berjalan)" else " tutup"}"
         }
-        return Triple(result, text, if (result == null) cropped else Mt5Preview.numbered(bitmap, found.candles))
+        return Triple(result, text, if (result == null) cropped else Mt5Preview.numbered(bitmap, used))
     }
 
     private fun finishScan(id: Int, result: Mt5Analysis.Signal?, message: String, image: android.graphics.Bitmap?) {
@@ -572,7 +576,7 @@ class Mt5FloatingPanelService : Service() {
             addView(label(percent ?: "—", 11, WHITE, true).apply { gravity = Gravity.END })
             addView(CompactStrength(), LinearLayout.LayoutParams(dp(58), dp(23)))
         })
-        addView(spaceW(6))
+        addView(CountdownView(this@Mt5FloatingPanelService), LinearLayout.LayoutParams(dp(34), dp(46)))
         addView(compactButton("⛶") { mode = FULL; render() })
         addView(spaceW(4))
         addView(compactButton("×") { mode = MIN; render() })
