@@ -17,7 +17,7 @@ class Mt5ScanPanelView(context: Context, private val s: State, private val onTap
         val minAligned: Int, val status: String, val note: String, val strengths: List<String>,
         val orders: List<String>, val preview: Bitmap?, val platform: String, val learn: String,
         val cancels: Int, val history: List<String>,
-        val weights: List<Double>, val before: List<Double>
+        val weights: List<Double>, val before: List<Double>, val autoScan: Boolean
     )
 
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -32,7 +32,12 @@ class Mt5ScanPanelView(context: Context, private val s: State, private val onTap
     private val line = Color.rgb(0, 140, 200)
     private val white = Color.WHITE
 
+    private var now = 0L
+    private var pulse = 0f
+
     override fun onDraw(c: Canvas) {
+        now = if (Anim.on) android.os.SystemClock.uptimeMillis() else 0L
+        pulse = if (Anim.on) (.5 + .5 * kotlin.math.sin(now / 420.0)).toFloat() else .5f
         var bottom = 0f
         top0 = 0f
         if (Build.VERSION.SDK_INT >= 30) rootWindowInsets?.getInsets(WindowInsets.Type.systemBars())?.let {
@@ -57,7 +62,8 @@ class Mt5ScanPanelView(context: Context, private val s: State, private val onTap
         val q = RectF(l, t, r, b)
         p.style = Paint.Style.FILL; p.color = fill; c.drawRoundRect(q, rad, rad, p)
         p.style = Paint.Style.STROKE; p.strokeWidth = 2.5f; p.color = edge
-        p.setShadowLayer(glow, 0f, 0f, edge); c.drawRoundRect(q, rad, rad, p); p.clearShadowLayer()
+        // Bingkai yang disorot berdenyut seperti bernapas.
+        p.setShadowLayer(if (glow >= 12f) glow * (.5f + pulse) else glow, 0f, 0f, edge); c.drawRoundRect(q, rad, rad, p); p.clearShadowLayer()
     }
 
     private fun text(c: Canvas, v: String, x: Float, y: Float, size: Float, color: Int = white, center: Boolean = false, max: Float = 0f) {
@@ -112,6 +118,12 @@ class Mt5ScanPanelView(context: Context, private val s: State, private val onTap
             "reset" -> { c.drawArc(RectF(4f, 4f, 20f, 20f), 20f, 140f, false, p); c.drawArc(RectF(4f, 4f, 20f, 20f), 200f, 140f, false, p); poly(20f, 4f, 19f, 9f, 14f, 8f); poly(4f, 20f, 5f, 15f, 10f, 16f) }
             "edit" -> { poly(13f, 4f, 3f, 4f, 3f, 21f, 20f, 21f, 20f, 12f); poly(9f, 15f, 10f, 11f, 19f, 2f, 22f, 5f, 13f, 14f, 9f, 15f) }
             "calendar" -> { rect(2f, 4f, 21f, 21f); ln(2f, 9f, 21f, 9f); ln(7f, 2f, 7f, 6f); ln(16f, 2f, 16f, 6f); circle(17f, 17f, 5f) }
+        }
+        if (kind == "target" && Anim.on) {
+            // Garis radar berputar.
+            val angle = (now % 2400) * 360f / 2400f
+            p.style = Paint.Style.STROKE; p.color = white; p.strokeWidth = 1.6f
+            c.drawArc(RectF(3f, 3f, 21f, 21f), angle, 70f, false, p)
         }
         p.clearShadowLayer(); c.restore()
     }
@@ -198,20 +210,34 @@ class Mt5ScanPanelView(context: Context, private val s: State, private val onTap
 
     private fun scanButton(c: Canvas) {
         p.style = Paint.Style.FILL; p.color = line
+        val speed = if (s.scanning) 70.0 else 180.0
         for (col in 0..9) for (row in 0..4) {
-            c.drawCircle(27f + col * 8f, 1064f + row * 11f, 2f, p)
-            c.drawCircle(733f + col * 8f, 1064f + row * 11f, 2f, p)
+            // Titik-titik bergelombang menjauhi tombol.
+            val left = (.5 + .5 * kotlin.math.sin(now / speed + col * .7)).toFloat()
+            val right = (.5 + .5 * kotlin.math.sin(now / speed - col * .7)).toFloat()
+            c.drawCircle(27f + col * 8f, 1064f + row * 11f, 1f + 2.4f * left, p)
+            c.drawCircle(733f + col * 8f, 1064f + row * 11f, 1f + 2.4f * right, p)
         }
         val q = RectF(109f, 1033f, 722f, 1136f)
         p.shader = LinearGradient(109f, 0f, 722f, 0f, intArrayOf(Color.rgb(0, 130, 210), Color.rgb(20, 55, 210), Color.rgb(110, 20, 210)), null, Shader.TileMode.CLAMP)
         c.drawRoundRect(q, 52f, 52f, p); p.shader = null
         box(c, q.left, q.top, q.right, q.bottom, 52f, Color.TRANSPARENT, cyan, 22f)
+        // Kilau yang melintas di tombol SCAN.
+        val period = if (s.scanning) 800L else 2600L
+        val shine = q.left - 140f + (now % period) * (q.width() + 280f) / period
+        c.save()
+        c.clipPath(Path().apply { addRoundRect(q, 52f, 52f, Path.Direction.CW) })
+        p.style = Paint.Style.FILL; p.color = white
+        p.shader = LinearGradient(shine - 70f, 0f, shine + 70f, 0f, intArrayOf(0x00FFFFFF, 0x66FFFFFF, 0x00FFFFFF), null, Shader.TileMode.CLAMP)
+        if (Anim.on) c.drawRect(q, p)
+        p.shader = null
+        c.restore()
         icon(c, "target", 242f, 1084f, 72f, cyan)
         p.style = Paint.Style.FILL; p.color = cyan; c.drawRect(321f, 1053f, 324f, 1115f, p)
         icon(c, "play", 393f, 1084f, 50f, white)
         text(c, if (s.scanning) "SCAN…" else "SCAN", 437f, 1105f, 58f, max = 150f)
         text(c, "${Countdown.left()}s", 650f, 1103f, 50f, Countdown.color(), true)
-        postInvalidateDelayed(250)
+        postInvalidateDelayed(if (Anim.on) 50L else 250L)
         hit("scan", q.left, q.top, q.right, q.bottom)
     }
 
@@ -274,8 +300,15 @@ class Mt5ScanPanelView(context: Context, private val s: State, private val onTap
         button(c, "dump", "Rekam layar MT5", 40f, 1255f, 792f, 1335f, blue, cyan)
         button(c, "fillBUY", "Isi form BUY", 40f, 1355f, 408f, 1435f, blue, green)
         button(c, "fillSELL", "Isi form SELL", 424f, 1355f, 792f, 1435f, blue, red)
-        exitButton(c, 1590f)
+        toggle(c, "autoscan", "Auto Scan", s.autoScan, 19f, 1485f, 408f)
+        toggle(c, "anim", "Animasi", Anim.on, 424f, 1485f, 813f)
+        text(c, "Auto Scan berjalan 15 detik sebelum candle berganti.", 416f, 1612f, 23f, Color.GRAY, true, 780f)
+        exitButton(c, 1635f)
     }
+
+    private fun toggle(c: Canvas, id: String, label: String, on: Boolean, l: Float, t: Float, r: Float) =
+        button(c, id, "$label: ${if (on) "ON" else "OFF"}", l, t, r, t + 95f,
+            if (on) Color.rgb(10, 130, 30) else Color.rgb(10, 45, 80), if (on) green else line, 32f)
 
     private fun wrap(c: Canvas, v: String, y: Float, lines: Int, color: Int = white) {
         p.textSize = 25f
@@ -378,7 +411,10 @@ class Mt5ScanPanelView(context: Context, private val s: State, private val onTap
         box(c, 236f, 1756f, 317f, 1804f, 22f, navy, cyan)
         text(c, when (s.platform) { "mt5" -> "MT5"; "olymp" -> "OLY"; else -> "STK" }, 276f, 1789f, 26f, center = true)
         val color = if (s.connected) green else red
-        p.style = Paint.Style.FILL; p.color = color; c.drawCircle(347f, 1780f, 11f, p)
+        p.style = Paint.Style.FILL; p.color = color; c.drawCircle(347f, 1780f, 9f + 3f * pulse, p)
+        p.alpha = ((1f - (now % 1400) / 1400f) * 150).toInt()
+        c.drawCircle(347f, 1780f, 11f + (now % 1400) / 100f, p)
+        p.alpha = 255
         text(c, if (s.connected) "Terhubung" else "Terputus", 369f, 1788f, 23f, color, max = 122f)
         p.color = line; c.drawRect(507f, 1758f, 510f, 1802f, p)
         icon(c, "calendar", 555f, 1780f, 40f, cyan)

@@ -34,6 +34,40 @@ class Mt5FloatingPanelService : Service() {
     private var scanId = 0
     private var lastScan = "--:--"
     private var zoomed = false
+    private var autoScan = false
+    private val autoScanTick = Runnable {
+        if (autoScan) {
+            scan()
+            if (!scanning) scheduleAutoScan(false)
+        }
+    }
+
+    private fun toggleAutoScan() {
+        if (autoScan) {
+            stopAuto()
+            status = "Auto Scan dimatikan"
+            render()
+            return
+        }
+        stopAuto()
+        autoScan = true
+        status = "Auto Scan aktif"
+        // Panel diringkas supaya chart terlihat.
+        mode = COMPACT
+        render()
+        scheduleAutoScan(false)
+    }
+
+    /** Detik ke-45 tiap menit. Setelah BUY/SELL dilewati satu menit supaya WIN/LOSS sempat dicatat. */
+    private fun scheduleAutoScan(afterSignal: Boolean) {
+        handler.removeCallbacks(autoScanTick)
+        if (!autoScan) return
+        val now = System.currentTimeMillis()
+        var wait = (Countdown.INCLUDE_AGE * 1000L - now % 60_000L + 60_000L) % 60_000L
+        if (wait < 2_000L) wait += 60_000L
+        if (afterSignal) wait += 60_000L
+        handler.postDelayed(autoScanTick, wait)
+    }
     private var platform = "mt5"
     private var pair: String? = null
     private var timeframe: String? = null
@@ -58,6 +92,7 @@ class Mt5FloatingPanelService : Service() {
             Toast.makeText(this, "Scan dulu sampai TF terbaca (M1 sampai H1).", Toast.LENGTH_LONG).show()
             return
         }
+        stopAuto()
         auto = true
         status = "Auto order aktif • SIMULASI: belum mengirim order ke MT5"
         // Panel diringkas supaya chart tetap terbaca oleh scan berikutnya.
@@ -70,6 +105,8 @@ class Mt5FloatingPanelService : Service() {
     private fun stopAuto() {
         auto = false
         handler.removeCallbacks(autoTick)
+        autoScan = false
+        handler.removeCallbacks(autoScanTick)
     }
 
     private fun scheduleAuto() {
@@ -359,6 +396,11 @@ class Mt5FloatingPanelService : Service() {
         // Scan gagal tidak boleh diam: tampilkan alasannya.
         if (result == null) Toast.makeText(this, message, Toast.LENGTH_LONG).show()
         preview = image
+        if (autoScan) {
+            val found = learned?.action == "BUY" || learned?.action == "SELL"
+            if (found) alertSignal()
+            scheduleAutoScan(found)
+        }
         if (auto) {
             if (learned?.action == "BUY" || learned?.action == "SELL") alertSignal()
             maybeAutoOrder(learned)
@@ -465,6 +507,7 @@ class Mt5FloatingPanelService : Service() {
     }
 
     private fun render() {
+        Anim.on = settings().getBoolean("animasi", true)
         val v = when (mode) { MIN -> bubble(); COMPACT -> compact(); else -> full() }
         val p = WindowManager.LayoutParams(
             if (mode == FULL) -1 else if (mode == COMPACT) dp(300) else dp(76),
@@ -563,6 +606,7 @@ class Mt5FloatingPanelService : Service() {
     // Tinggi 48dp, serasi dengan tombol Deposit di Stockity.
     private fun compact() = row().apply {
         background = bg(DARK, 16, CYAN, 2)
+        glow(this)
         gravity = Gravity.CENTER_VERTICAL
         setPadding(dp(6), dp(3), dp(6), dp(3))
         addView(Mt5TargetIcon(this@Mt5FloatingPanelService, false).apply {
@@ -588,6 +632,22 @@ class Mt5FloatingPanelService : Service() {
         addView(spaceW(4))
         addView(compactButton("×") { mode = MIN; render() })
         drag()
+    }
+
+    /** Bingkai compact berdenyut; animasi berhenti saat panel dilepas. */
+    private fun glow(view: View) {
+        if (!Anim.on) return
+        val shape = view.background as? android.graphics.drawable.GradientDrawable ?: return
+        val animator = android.animation.ValueAnimator.ofObject(android.animation.ArgbEvaluator(), CYAN, Color.rgb(150, 60, 255)).apply {
+            duration = 1200
+            repeatCount = android.animation.ValueAnimator.INFINITE
+            repeatMode = android.animation.ValueAnimator.REVERSE
+            addUpdateListener { shape.setStroke(dp(2), it.animatedValue as Int) }
+        }
+        view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) { animator.start() }
+            override fun onViewDetachedFromWindow(v: View) { animator.cancel() }
+        })
     }
 
     private fun compactButton(text: String, click: () -> Unit) = label(text, 15, WHITE, true).apply {
@@ -653,12 +713,14 @@ class Mt5FloatingPanelService : Service() {
             }, orderEvents.toList(), preview, platform, "belajar ${PlatformLearning.progress(settings(), platform)}/${PlatformLearning.BATCH}",
             settings().getInt("${platform}_total_batal", 0),
             settings().getString("${platform}_riwayat", "")!!.split("\n").filter { it.isNotBlank() },
-            PlatformLearning.weights(settings(), platform), PlatformLearning.previousWeights(settings(), platform))
+            PlatformLearning.weights(settings(), platform), PlatformLearning.previousWeights(settings(), platform), autoScan)
         return Mt5ScanPanelView(this, state) { raw ->
             val id = raw.removePrefix("long:")
             val times = if (raw.startsWith("long:")) 10 else 1
             when (id) {
                 "exit" -> { stopAuto(); stopSelf() }
+                "autoscan" -> toggleAutoScan()
+                "anim" -> { settings().edit().putBoolean("animasi", !Anim.on).apply(); render() }
                 "auto", "dump", "fillBUY", "fillSELL", "buy", "sell" ->
                     if (platform != "mt5") Toast.makeText(this, "Fitur order ini hanya untuk MT5", Toast.LENGTH_SHORT).show()
                     else when (id) {
