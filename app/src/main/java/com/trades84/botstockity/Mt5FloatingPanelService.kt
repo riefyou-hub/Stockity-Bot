@@ -468,7 +468,7 @@ class Mt5FloatingPanelService : Service() {
         val v = when (mode) { MIN -> bubble(); COMPACT -> compact(); else -> full() }
         val p = WindowManager.LayoutParams(
             if (mode == FULL) -1 else if (mode == COMPACT) dp(300) else dp(76),
-            if (mode == FULL) -1 else if (mode == COMPACT) dp(64) else dp(76),
+            if (mode == FULL) -1 else if (mode == COMPACT) dp(48) else dp(76),
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             android.graphics.PixelFormat.TRANSLUCENT
@@ -560,32 +560,40 @@ class Mt5FloatingPanelService : Service() {
         }
     }
 
+    // Tinggi 48dp, serasi dengan tombol Deposit di Stockity.
     private fun compact() = row().apply {
-        background = bg(DARK, 18, CYAN, 2)
-        setPadding(dp(6), dp(4), dp(6), dp(4))
+        background = bg(DARK, 16, CYAN, 2)
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(6), dp(3), dp(6), dp(3))
         addView(Mt5TargetIcon(this@Mt5FloatingPanelService, false).apply {
             contentDescription = "Perkecil jadi ikon"
             setOnClickListener { mode = MIN; render() }
-        }, LinearLayout.LayoutParams(dp(46), dp(46)))
+        }, LinearLayout.LayoutParams(dp(36), dp(36)))
+        fun line(text: String, size: Int, color: Int) = label(text, size, color, true).apply {
+            includeFontPadding = false
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }
         addView(col().apply {
-            addView(label("${pair ?: "—"}   ${timeframe ?: ""}", 12, WHITE, true).apply { maxLines = 1 })
-            addView(label(signal?.action ?: "—", 20, actionColor(), true))
-        }, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(8) })
+            addView(line("${pair ?: "—"}  ${timeframe ?: ""}", 10, WHITE))
+            addView(line(signal?.action ?: "—", 16, actionColor()))
+        }, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(6) })
         addView(col().apply {
             val percent = signal?.takeIf { it.action == "BUY" || it.action == "SELL" }?.let { "${it.aligned * 10}%" }
-            addView(label(percent ?: "—", 11, WHITE, true).apply { gravity = Gravity.END })
-            addView(CompactStrength(), LinearLayout.LayoutParams(dp(58), dp(23)))
-        })
-        addView(CountdownView(this@Mt5FloatingPanelService), LinearLayout.LayoutParams(dp(34), dp(46)))
+            addView(line(percent ?: "—", 10, WHITE).apply { gravity = Gravity.END }, LinearLayout.LayoutParams(-1, -2))
+            addView(CompactStrength(), LinearLayout.LayoutParams(dp(40), dp(18)))
+        }, LinearLayout.LayoutParams(dp(40), -2))
+        addView(CountdownView(this@Mt5FloatingPanelService), LinearLayout.LayoutParams(dp(36), dp(36)))
         addView(compactButton("⛶") { mode = FULL; render() })
         addView(spaceW(4))
         addView(compactButton("×") { mode = MIN; render() })
         drag()
     }
 
-    private fun compactButton(text: String, click: () -> Unit) = label(text, 17, WHITE, true).apply {
+    private fun compactButton(text: String, click: () -> Unit) = label(text, 15, WHITE, true).apply {
         gravity = Gravity.CENTER
-        layoutParams = LinearLayout.LayoutParams(dp(30), dp(34))
+        includeFontPadding = false
+        layoutParams = LinearLayout.LayoutParams(dp(28), dp(30))
         background = bg(BUTTON, 9, BORDER, 1)
         setOnClickListener { click() }
     }
@@ -613,9 +621,10 @@ class Mt5FloatingPanelService : Service() {
         private val p=Paint(3)
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
-            val hs=listOf(7,10,13,16,19); val bw=dp(6).toFloat(); val gap=dp(2).toFloat()
+            val hs=listOf(5,7,9,11,13,15); val bw=dp(5).toFloat(); val gap=dp(2).toFloat()
+            val filled=signal?.takeIf { it.action == "BUY" || it.action == "SELL" }?.let { (it.aligned * 6 + 5) / 10 } ?: 0
             hs.forEachIndexed { i,h ->
-                p.color=if(i < (signal?.bars ?: 0)) actionColor() else Color.rgb(91,108,123)
+                p.color=if(i < filled) actionColor() else Color.rgb(91,108,123)
                 val left=i*(bw+gap)
                 canvas.drawRoundRect(left,height-dp(h).toFloat(),left+bw,height.toFloat(),dp(1).toFloat(),dp(1).toFloat(),p)
             }
